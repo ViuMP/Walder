@@ -5,55 +5,61 @@
  * around it. There are two OS calls, one per platform, and they answer the same
  * question in deliberately different ways:
  *
- * **macOS — `get-windows`, the window *list*, not the active window.** Sindre
- * Sorhus's maintained successor to `active-win` reports window bounds and
- * owners. On macOS it runs a small bundled Swift binary. Asking it for the
- * *active* window is the obvious thing to do and is wrong: it answers with the
- * topmost window of the frontmost app, and for a browser playing a video
- * fullscreen that is not the video. Measured on macOS 26 with YouTube fullscreen
- * in Chrome, `activeWindow()` reported Chrome's hidden toolbar strip —
- * 1728×115 at (0, 33) — while `openWindows()` listed that *and* the video, at
- * 1728×1084. So `activeWindow()` is used only to learn **which app** is in
- * front, and `openWindows()` supplies every window that app has; the decision
- * takes the lot (`core/fullscreen.ts`, `isFullscreenWindows`).
+ * **macOS — one long-lived `osascript` helper, the window *list*, not the
+ * active window.** `fullscreen-mac.jxa` is spawned **once** and streams one
+ * JSON line per sample: the frontmost app's topmost window (`active`) and every
+ * on-screen window (`open`), with the fields and filters of `get-windows` 10,
+ * the package this path called until 0.4.0. Asking only for the *active* window
+ * is the obvious thing to do and is wrong: it is the topmost window of the
+ * frontmost app, and for a browser playing a video fullscreen that is not the
+ * video. Measured on macOS 26 with YouTube fullscreen in Chrome, the active
+ * window was Chrome's hidden toolbar strip — 1728×115 at (0, 33) — while the
+ * list held that *and* the video, at 1728×1084. So `active` is used only to
+ * learn **which app** is in front, and `open` supplies every window that app
+ * has; the decision takes the lot (`core/fullscreen.ts`, `isFullscreenWindows`).
  *
- * `openWindows()`'s own front-to-back order is deliberately *not* used to find
- * the frontmost app, tempting though it is (it would halve the cost): Walder's
- * overlay is always-on-top, so it is reliably the *first* entry in that list and
- * would be mistaken for the frontmost app on every single poll.
+ * `open`'s own front-to-back order is deliberately *not* used to find the
+ * frontmost app, tempting though it is: Walder's overlay is always-on-top, so
+ * it is reliably the *first* entry in that list and would be mistaken for the
+ * frontmost app on every single poll.
  *
- * Cost of the extra call, measured over ten samples on the development machine:
- * `activeWindow()` 50 ms median, `openWindows()` 50 ms, both together in
- * parallel 77 ms (sequentially, 98 ms). So a poll went from ~50 ms to ~77 ms
- * every 2 s, and nearly all of it is this process waiting on a spawned Swift
- * binary rather than burning CPU. The cadence therefore stays at 2 s — see
- * `POLL_MS`. Window *titles* need the Screen Recording
- * permission and the browser *URL* needs Accessibility — and asking for either
- * would pop a system dialog from an app with no visible window, which is exactly
- * the experience this project refuses to inflict. We need neither: bounds and
- * owner name come back without any permission at all. So both checks are turned
- * off explicitly (`screenRecordingPermission: false`,
- * `accessibilityPermission: false`), which the package documents as suppressing
- * the prompts; `title` then always arrives as an empty string, and we never read
- * it.
+ * **Why not a process per poll (2026-11-29).** Through 0.4.0 each poll ran the
+ * `get-windows` Swift binary twice. On macOS 27.2.1 the WindowServer keeps one
+ * Mach port for every process that connects to it and exits (measured: 300
+ * helper runs, 320 ports, none released; another short-lived client leaked the
+ * same), so about 57 runs a minute reached its limit of 305,834 ports in about
+ * 90 waking hours. The kernel then killed the WindowServer and macOS logged the
+ * owner out, closing every app — on Victor's Mac on 2026-11-22 and 2026-11-29.
+ * One helper that connects once and stays does not leak (5,000 samples, no
+ * ports), a sample costs it about 4 ms, and its memory stayed flat over 30,000
+ * samples. So nothing on this path may start a process per poll again; the
+ * helper is replaced only when it has been dead or silent for
+ * `MAC_HELPER_RESPAWN_MS`. Evidence: `docs/DECISIONS.md`.
  *
- * **Windows — a PowerShell helper.** `get-windows` on Windows is a compiled
- * N-API addon, and a build produced on a Mac ships no Windows binary: the
- * packaged Windows app could not load it. Rather than take on a per-platform
- * native build for one geometry question, `fullscreen-win.ps1` answers it with
- * P/Invoke against `user32.dll` — no compilation, no dependency, present on
- * every supported Windows. It is spawned **once** and streams one JSON line per
- * sample; this file parses the lines and feeds the same pure decision function.
- * The `get-windows` import is therefore guarded by platform and never evaluated
- * on Windows, so its addon is never required (and packaging excludes it from the
- * Windows build).
+ * The helper samples every `MAC_SAMPLE_MS`, half the poll interval, so two
+ * polls do not read the same line while it writes on time: the debounce counts
+ * polls, and one sample counted twice would be half a debounce. (A helper that
+ * stalls for less than `HELPER_MAX_AGE_MS` is read again unchanged.) A reading
+ * is therefore up to a second old, where a process per poll made it fresh.
+ *
+ * Window *titles* need the Screen Recording permission and the browser *URL*
+ * needs Accessibility — and asking for either would pop a system dialog from an
+ * app with no visible window, which is exactly the experience this project
+ * refuses to inflict. We need neither: bounds and owner name come back without
+ * any permission at all, and the helper reads nothing else.
+ *
+ * **Windows — a PowerShell helper.** `fullscreen-win.ps1` answers the same
+ * question with P/Invoke against `user32.dll` — no compilation, no dependency,
+ * present on every supported Windows. It is spawned **once** and streams one
+ * JSON line per sample; this file parses the lines and feeds the same pure
+ * decision function. Both helpers are read by `createHelperProbe`.
  *
  * **Fail-soft, and never permanently.** A probe that throws means "we cannot
  * tell" — *unknown*, which is not the same as "not fullscreen". The earlier
  * version conflated the two and then gave up for good after three consecutive
  * failures, which is exactly how this feature died in practice: switching into a
- * macOS full-screen Space makes `activeWindow()` return `undefined` for about
- * three seconds, so the *first real fullscreen video of the session* produced
+ * macOS full-screen Space leaves the frontmost app with no window for about
+ * three seconds (`active` is `undefined`), so the *first real fullscreen video of the session* produced
  * three failures in a row and killed the watch for the rest of the app's life.
  * Now: failures are counted only consecutively and reset on any success; after
  * three the cadence backs off from 2 s to 10 s but the probing never stops;
@@ -63,14 +69,14 @@
  * deterministic, permanent give-up left is a platform with no probe at all.
  *
  * **Unknown is not always a failure (2026-11-14, audit decision 13).**
- * `activeWindow()` answers `undefined` whenever it finds no window for the app
+ * `active` is `undefined` whenever the helper finds no window for the app
  * in front. That is the Space transition above, and it is also an app in front
  * that has no window at all, for as long as it stays there — seen on the Mac
  * that day (the cause inferred), where every poll of a long stretch was counted
  * as a failed probe: the cadence dropped to 10 s, the thirty-failures warning
- * blamed a missing get-windows build that was answering every call, and the fullscreen
+ * blamed a missing build of a probe that was answering every call, and the fullscreen
  * window brought forward next took about 22 s to put the dog to sleep. So an
- * `undefined` from a sample in which `openWindows()` did list windows is still
+ * `undefined` from a sample that did list windows is still
  * *unknown* — the same hold and the same decay — but it is not a failure:
  * nothing is counted, nothing is warned about, and the next reading comes at
  * 2 s. See `NoActiveWindowError`. It is deliberately not read as "nothing in
@@ -79,7 +85,6 @@
  */
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { app, screen } from 'electron';
 import {
   DEBOUNCE_INITIAL,
@@ -153,8 +158,8 @@ export interface FullscreenWatchDeps {
    * coming back to a terminal is what should take that session's `done` and
    * `?` off the screen (Victor, 2026-09-21), and this watch is the only thing
    * in the app that asks the OS what is in front. Adding a second poller for
-   * it would be a second Swift binary spawned every two seconds to learn
-   * something this one already knows.
+   * it would be a second helper process to learn something this one already
+   * knows.
    *
    * Not called when the probe reports no path, which is every Windows sample
    * (the PowerShell helper has a name and no bundle) and any macOS answer with
@@ -176,7 +181,7 @@ export interface FullscreenWatchDeps {
    * frontmost app (which is the whole point — see the note at the top of this
    * file); the Windows helper has only `GetForegroundWindow` and returns one.
    * All three shapes are normalised to a list before the decision sees them.
-   * A probe that throws is "unknown"; one that throws `NoActiveWindowError` is
+   * A probe that throws is "unknown"; one that throws `ProbeAliveError` is
    * unknown from a probe that is plainly alive, which is not a failure.
    */
   readonly probe?: () => Promise<ActiveWindowInfo | readonly ActiveWindowInfo[] | null>;
@@ -196,6 +201,11 @@ export interface FullscreenWatchDeps {
    * with a fake child process; defaults to spawning `fullscreen-win.ps1`.
    */
   readonly spawnWinHelper?: () => HelperProcess;
+  /**
+   * macOS only: start the helper. Injected in tests, like `spawnWinHelper`;
+   * defaults to `osascript` running `fullscreen-mac.jxa`.
+   */
+  readonly spawnMacHelper?: () => HelperProcess;
   /**
    * The display the overlay window is currently on, or `null` when there is
    * momentarily no window. Fullscreen is decided against *this* display — see
@@ -224,63 +234,27 @@ export interface FullscreenWatch {
 
 /* ------------------------------------------------------------------- macOS */
 
-/** One `get-windows` entry point. */
-type WindowQuery = (options?: unknown) => Promise<unknown>;
-
-/** Cached module handles; `null` until the first successful import. */
-let macWindows: { active: WindowQuery; open: WindowQuery } | null = null;
-
 /**
- * Which file of `get-windows` to load — always `lib/macos.js`, by absolute path.
- *
- * Two separate traps here, and the second one cost a working feature in every
- * release until it was found by launching a real packaged build (2026-09-08).
- *
- * **1. The unpacked copy, not the archived one.** `get-windows` locates its
- * Swift helper as `path.join(__dirname, '../main')`, derived from its own
- * `import.meta.url`. Loaded from inside the asar, that resolves to
- * `…/app.asar/node_modules/get-windows/main` — a path *through* a file — so
- * `execFile` fails with `ENOTDIR`, the watch fail-softs three times and gives
- * up. `asarUnpack` is necessary but not sufficient: it puts a real copy on disk,
- * while the module still *resolves* to the archived path, and `import.meta.url`
- * reports where a module was resolved from rather than where its bytes came
- * from. So the unpacked copy is imported by absolute path, and the package's own
- * `__dirname` then points at the real directory next to the real binary.
- *
- * **2. `lib/macos.js`, never `index.js`.** The package entry point *statically*
- * imports `./lib/windows.js` for its sync variants, and that file requires
- * `@mapbox/node-pre-gyp`. A static ESM import is resolved whatever the platform,
- * so importing the entry point on **macOS** demands the Windows addon's build
- * tooling too. In a packaged app that fails outright: `node-pre-gyp` is an
- * optional dependency that lands *inside* `app.asar`, while `get-windows` is
- * unpacked beside it — and Node resolves a dependency relative to the importing
- * file, so from `app.asar.unpacked/node_modules/get-windows/` the archived copy
- * is invisible. Result, in every packaged mac build: `Cannot find package
- * '@mapbox/node-pre-gyp'`, three failures, watch abandoned, dog never sleeps
- * over video. `lib/macos.js` imports nothing but node built-ins and the sibling
- * `../main` binary, so going straight to it sidesteps the whole problem and
- * needs no extra `asarUnpack` entries.
- *
- * The package's `exports` map does not expose `lib/`, so this cannot be a bare
- * specifier (`ERR_PACKAGE_PATH_NOT_EXPORTED`) — hence a file URL in dev as well,
- * which has the happy side effect of making both paths the same shape. In dev
- * `app.getAppPath()` is the project root; packaged it is `…/Resources/app.asar`,
- * and electron-builder writes the unpacked tree beside it as `app.asar.unpacked`.
+ * How often `fullscreen-mac.jxa` writes a sample: half the poll interval, so
+ * each poll reads a line the one before it did not — see the note at the top
+ * of this file.
  */
-function getWindowsSpecifier(): string {
-  const root = app.isPackaged ? `${app.getAppPath()}.unpacked` : app.getAppPath();
-  return pathToFileURL(join(root, 'node_modules', 'get-windows', 'lib', 'macos.js')).href;
-}
-
-/** The permissions note at the top of this file, as an options object. */
-const MAC_OPTIONS = {
-  screenRecordingPermission: false,
-  accessibilityPermission: false
-} as const;
+export const MAC_SAMPLE_MS = POLL_MS / 2;
 
 /**
- * One `get-windows` report -> the shape the decision takes, or `null` when it
- * carries no usable geometry.
+ * How long the macOS helper must have been dead or silent before another is
+ * started.
+ *
+ * Minutes, never a poll interval: every `osascript` that connects to the
+ * WindowServer and exits costs it a Mach port for good (see the note at the
+ * top of this file), so a helper that dies at once must not be restarted every
+ * ten seconds. At this rate a permanently broken helper costs 12 ports an hour.
+ */
+export const MAC_HELPER_RESPAWN_MS = 5 * 60_000;
+
+/**
+ * One window as the macOS helper reports it (the shape `get-windows` used) ->
+ * the shape the decision takes, or `null` when it carries no usable geometry.
  */
 function toWindowInfo(raw: unknown): ActiveWindowInfo | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -321,23 +295,30 @@ function sameOwner(a: ActiveWindowInfo, b: ActiveWindowInfo): boolean {
 }
 
 /**
- * The probe ran and answered, but found no window for the app in front:
- * *unknown*, and not a failure.
+ * The probe is alive but has no reading: *unknown*, and not a failure.
  *
- * WHY (2026-11-14, audit decision 13). `get-windows` turns its binary's "no
- * result" into `undefined` (`lib/macos.js`), and "no result" is what was
- * recorded mid Space transition and what was seen, for minutes on end, with an
- * app in front that has no window (inferred). A binary that ran and listed
- * other windows in the same sample is not a missing or unsupported build, so
- * the watch must not back off or warn as if it were (see the note at the top of
- * this file for what that cost). It is a subclass rather than a return value
- * because it *is* still an unknown: it takes the same hold and the same decay
- * as any other throw, and only the failure count treats it differently.
+ * An error rather than a return value because it *is* still an unknown: it
+ * takes the same hold and the same decay as any other throw, and only the
+ * failure count treats it differently — it never adds to it. Thrown as itself
+ * while a macOS helper has not written its first line (normally a fraction of
+ * a second after it starts, at most `HELPER_MAX_AGE_MS`), which is not a
+ * reading and must not be passed on as "no window", that is "not fullscreen".
  */
-export class NoActiveWindowError extends Error {}
+export class ProbeAliveError extends Error {}
 
 /**
- * The two `get-windows` answers -> every window of the frontmost app.
+ * The probe ran and answered, but found no window for the app in front.
+ *
+ * WHY (2026-11-14, audit decision 13). "No active window" is what was recorded
+ * mid Space transition and what was seen, for minutes on end, with an app in
+ * front that has no window (inferred). A probe that listed other windows in
+ * the same sample is not missing or broken, so the watch must not back off or
+ * warn as if it were (see the note at the top of this file for what that cost).
+ */
+export class NoActiveWindowError extends ProbeAliveError {}
+
+/**
+ * The helper's two answers -> every window of the frontmost app.
  *
  * Apart from the I/O so that the one judgement in here the OS cannot be made to
  * produce on demand — "`undefined`, but the probe is alive" — is a unit test.
@@ -347,26 +328,26 @@ export function frontmostWindows(rawActive: unknown, rawOpen: unknown): ActiveWi
     ? rawOpen.map(toWindowInfo).filter((win): win is ActiveWindowInfo => win !== null)
     : [];
 
-  // `undefined` is the package's "I could not determine the active window", and
-  // it is never read as an empty desktop: switching Spaces produces a few
-  // seconds of it, and the caller's unknown-hold is what makes that harmless.
-  // Whether it also counts as a *failed probe* depends on the other answer. A
-  // list with windows in it proves the binary ran and can see the screen; an
-  // empty one proves nothing, and stays the failure it always was — which is
-  // what keeps a build that answers "nothing" to everything backing off and
-  // being warned about.
+  // `undefined` is "I could not determine the active window", and it is never
+  // read as an empty desktop: switching Spaces produces a few seconds of it,
+  // and the caller's unknown-hold is what makes that harmless. Whether it also
+  // counts as a *failed probe* depends on the other answer. A list with windows
+  // in it proves the helper ran and can see the screen; an empty one proves
+  // nothing, and stays the failure it always was — which is what keeps a helper
+  // that answers "nothing" to everything backing off and being warned about.
   if (rawActive === undefined) {
     if (all.length > 0) {
-      throw new NoActiveWindowError('get-windows found no window for the frontmost app');
+      throw new NoActiveWindowError('no window found for the frontmost app');
     }
-    throw new Error('get-windows returned undefined: the active window could not be determined');
+    throw new Error('the active window could not be determined, and no window was listed');
   }
-  // `null` is different: a genuine "nothing is focused".
+  // `null` is different: a genuine "nothing is focused". The macOS helper never
+  // says it (`parseMacLine` reads its `null` as `undefined`); an injected probe can.
   if (rawActive === null) return [];
 
   const active = toWindowInfo(rawActive);
   if (active === null) {
-    throw new Error('get-windows reported an active window with no bounds');
+    throw new Error('the fullscreen helper reported an active window with no bounds');
   }
 
   // Every window the frontmost app owns, including the one the OS calls active.
@@ -376,38 +357,34 @@ export function frontmostWindows(rawActive: unknown, rawOpen: unknown): ActiveWi
   return owned.length > 0 ? owned : [active];
 }
 
-/**
- * Ask macOS for every window belonging to the app that is in front.
- *
- * Two calls, in parallel: `activeWindow()` names the frontmost app and
- * `openWindows()` lists everything, from which that app's windows are kept.
- * Measured at ~64 ms and ~56 ms respectively on the development machine, issued
- * together, so a poll costs roughly one of them. See the note at the top of this
- * file for why the active window alone is the wrong question, and why the list's
- * own ordering cannot stand in for `activeWindow()`.
- *
- * The import is dynamic so a platform where the package cannot load at all costs
- * a caught rejection rather than a failure to start the app, and so the
- * (few hundred ms) first-call cost is not paid during launch. It is only ever
- * reached on darwin (see the probe selection in `createFullscreenWatch`), and it
- * loads `lib/macos.js` rather than the package entry — which is what keeps the
- * Windows addon and its build tooling out of the picture on *both* platforms.
- * See `getWindowsSpecifier` for why that distinction is load-bearing.
- */
-async function probeFrontmostWindows(): Promise<ActiveWindowInfo[]> {
-  if (macWindows === null) {
-    const mod = (await import(getWindowsSpecifier())) as {
-      activeWindow: WindowQuery;
-      openWindows: WindowQuery;
-    };
-    macWindows = { active: mod.activeWindow, open: mod.openWindows };
-  }
+/** One line from `fullscreen-mac.jxa`, as `frontmostWindows` takes it. */
+export interface MacSample {
+  readonly active: unknown;
+  readonly open: unknown;
+}
 
-  const [rawActive, rawOpen] = await Promise.all([
-    macWindows.active(MAC_OPTIONS),
-    macWindows.open(MAC_OPTIONS)
-  ]);
-  return frontmostWindows(rawActive, rawOpen);
+/**
+ * One line from `fullscreen-mac.jxa` -> the two answers `frontmostWindows` reads.
+ *
+ * Never `null` and never a throw: a line that is not the helper's JSON (a
+ * partial one, the helper's own `{}` for a sample that threw) comes back with
+ * neither answer, which `frontmostWindows` reads as a failed probe — *unknown*,
+ * and so a hold. It must not read as "no window": on macOS that is "not
+ * fullscreen", and one garbled line would count toward waking a sleeping dog.
+ *
+ * The helper's `"active": null` is "the app in front has no window", which is
+ * `undefined` to `frontmostWindows`; its `null` means "nothing is focused".
+ */
+export function parseMacLine(line: string): MacSample {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(line);
+  } catch {
+    parsed = null;
+  }
+  const record =
+    typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
+  return { active: record['active'] ?? undefined, open: record['open'] };
 }
 
 /* ----------------------------------------------------------------- Windows */
@@ -608,42 +585,58 @@ export interface HelperProcess {
   kill(): unknown;
 }
 
-export interface WinProbeDeps {
-  /** Start the helper. Called at most once per probe object. */
+export interface HelperProbeDeps<T> {
+  /** Start the helper. Called once, and again only after `respawnAfterMs`. */
   readonly spawn: () => HelperProcess;
+  /** One complete stdout line -> a sample. */
+  readonly parse: (line: string) => T;
   readonly now?: () => number;
   /**
    * How old the newest line may be before the helper counts as wedged. The
-   * helper writes every 2 s, so three missed writes is generous.
+   * helpers write every 1–2 s, so three missed poll intervals is generous.
    */
   readonly maxAgeMs?: number;
+  /**
+   * How long the helper must have been dead or wedged before a new one is
+   * started. Absent: never, which is the Windows helper's rule.
+   */
+  readonly respawnAfterMs?: number;
 }
 
-export interface WinProbe {
-  probe(): Promise<WinWindowInfo | null>;
-  /** Close the helper's stdin (which is how it exits) and then kill it. */
+export interface HelperProbe<T> {
+  /** The newest sample; `null` while the helper has not written a line yet. */
+  probe(): Promise<T | null>;
+  /** Close the helper's stdin (how the Windows one exits) and then kill it. */
   stop(): void;
 }
 
-/** Default staleness limit: three missed 2 s writes. */
+export type WinProbeDeps = Omit<HelperProbeDeps<WinWindowInfo | null>, 'parse' | 'respawnAfterMs'>;
+export type WinProbe = HelperProbe<WinWindowInfo | null>;
+
+/** Default staleness limit: three missed 2 s polls. */
 export const HELPER_MAX_AGE_MS = 3 * POLL_MS;
 
 /**
- * The Windows probe: a long-running helper whose newest line is the answer.
+ * A long-running helper whose newest line is the answer. Both platforms.
  *
- * Deliberately *not* request/response. The helper samples on its own 2 s clock
- * and the watch reads whatever is newest, so a probe never waits on a child
+ * Deliberately *not* request/response. The helper samples on its own clock and
+ * the watch reads whatever is newest, so a probe never waits on a child
  * process — which means a wedged helper cannot wedge the main process, only go
  * stale. Staleness is a probe failure, and a run of those backs the watch off to
  * the slow cadence through the normal failure path — it never stops it.
  *
  * The helper is spawned lazily on the first probe (so nothing is started when
- * the tray switch is off) and never respawned: a helper that died once died for
- * a reason — no PowerShell, an execution policy we cannot get past, a missing
- * script in the packaged app — and respawning it every two seconds forever is
- * precisely the idle wakeup this project measures.
+ * the tray switch is off). Without `respawnAfterMs` it is never respawned: a
+ * helper that died once died for a reason — no PowerShell, an execution policy
+ * we cannot get past, a missing script in the packaged app — and respawning it
+ * every two seconds forever is precisely the idle wakeup this project measures.
+ * With it, a helper that has been dead or silent for that long is killed and
+ * replaced, so a killed `osascript` does not end the feature for the session;
+ * see `MAC_HELPER_RESPAWN_MS` for why that wait is minutes. The wait runs from
+ * the first probe that found the fault and is cancelled by a fresh line, so a
+ * helper that is merely late after the machine wakes is kept.
  */
-export function createWinProbe(deps: WinProbeDeps): WinProbe {
+export function createHelperProbe<T>(deps: HelperProbeDeps<T>): HelperProbe<T> {
   const now = deps.now ?? ((): number => Date.now());
   const maxAgeMs = deps.maxAgeMs ?? HELPER_MAX_AGE_MS;
 
@@ -651,7 +644,9 @@ export function createWinProbe(deps: WinProbeDeps): WinProbe {
   let stopped = false;
   /** Why the helper is no longer usable, or `null` while it is. */
   let dead: string | null = null;
-  let latest: WinWindowInfo | null = null;
+  /** When a probe first found the helper dead or wedged; `null` while healthy. */
+  let faultSince: number | null = null;
+  let latest: T | null = null;
   /**
    * When `latest` was read, and whether there has been a line at all. The flag
    * is separate from the timestamp on purpose: `0` is a legitimate reading of
@@ -665,7 +660,7 @@ export function createWinProbe(deps: WinProbeDeps): WinProbe {
   let buffer = '';
 
   function onLine(line: string): void {
-    latest = parseWinLine(line);
+    latest = deps.parse(line);
     latestAt = now();
     hasLine = true;
   }
@@ -685,33 +680,57 @@ export function createWinProbe(deps: WinProbeDeps): WinProbe {
   }
 
   function start(): void {
+    startedAt = now();
+    dead = null;
+    faultSince = null;
+    latest = null;
+    hasLine = false;
+    buffer = '';
     const started = deps.spawn();
     child = started;
-    started.stdout?.on('data', onData);
+    // Every listener checks it still belongs to the current helper: a replaced
+    // one may yet write a line or report its own exit.
+    started.stdout?.on('data', (chunk: unknown) => {
+      if (child === started) onData(chunk);
+    });
     // The helper writes nothing to stderr in normal operation; a line here is
-    // PowerShell complaining, which is worth exactly one log line.
+    // PowerShell or osascript complaining, which is worth exactly one log line.
     started.stderr?.on('data', (chunk: unknown) => {
       const text = String(chunk).trim();
       if (text.length > 0) warn('fullscreen helper:', text);
     });
     started.on('error', (error: unknown) => {
-      dead = `the fullscreen helper could not be started: ${String(error)}`;
+      if (child === started) dead = `the fullscreen helper could not be started: ${String(error)}`;
     });
     started.on('exit', (code: unknown) => {
-      dead = `the fullscreen helper exited (code ${String(code)})`;
+      if (child === started) dead = `the fullscreen helper exited (code ${String(code)})`;
     });
   }
 
+  /** Close stdin (the Windows helper's way out), then kill as the backstop. */
+  function end(): void {
+    if (child === null) return;
+    try {
+      child.stdin?.end();
+    } catch {
+      // Already closed.
+    }
+    try {
+      child.kill();
+    } catch {
+      // Already gone.
+    }
+    child = null;
+  }
+
   return {
-    probe: async (): Promise<WinWindowInfo | null> => {
+    probe: async (): Promise<T | null> => {
       if (stopped) throw new Error('the fullscreen helper has been stopped');
-      if (dead !== null) throw new Error(dead);
       if (child === null) {
-        startedAt = now();
         start();
-        // Nothing has arrived yet — the first line is up to 2 s away. That is
-        // "no active window", not a failure: counting it would burn a third of
-        // the failure budget on a helper that is starting up normally.
+        // Nothing has arrived yet — the first line is up to 2 s away. Not a
+        // failure: counting it would burn a third of the failure budget on a
+        // helper that is starting up normally.
         return null;
       }
 
@@ -719,13 +738,22 @@ export function createWinProbe(deps: WinProbeDeps): WinProbe {
       // never been one — so a helper that starts and then says nothing at all
       // (a script that failed to compile its P/Invoke class, say) goes stale
       // rather than reading as a permanently empty desktop.
-      const since = hasLine ? latestAt : startedAt;
-      const age = now() - since;
-      if (age > maxAgeMs) {
-        throw new Error(
-          `the fullscreen helper has not reported for ${age} ms; treating it as wedged`
-        );
+      const age = now() - (hasLine ? latestAt : startedAt);
+      const fault =
+        dead ??
+        (age > maxAgeMs
+          ? `the fullscreen helper has not reported for ${age} ms; treating it as wedged`
+          : null);
+      if (fault !== null) {
+        faultSince ??= now();
+        if (deps.respawnAfterMs === undefined || now() - faultSince < deps.respawnAfterMs) {
+          throw new Error(fault);
+        }
+        end();
+        start();
+        return null;
       }
+      faultSince = null;
       if (!hasLine) return null;
       return latest;
     },
@@ -733,22 +761,35 @@ export function createWinProbe(deps: WinProbeDeps): WinProbe {
     stop(): void {
       if (stopped) return;
       stopped = true;
-      if (child === null) return;
-      // Closing stdin is the documented way out for the helper; the kill is the
-      // backstop for a PowerShell that is somehow not reading it.
-      try {
-        child.stdin?.end();
-      } catch {
-        // Already closed.
-      }
-      try {
-        child.kill();
-      } catch {
-        // Already gone.
-      }
-      child = null;
+      end();
     }
   };
+}
+
+/** The Windows probe: `createHelperProbe` reading `fullscreen-win.ps1`. */
+export function createWinProbe(deps: WinProbeDeps): WinProbe {
+  return createHelperProbe({ ...deps, parse: parseWinLine });
+}
+
+/**
+ * Where `fullscreen-mac.jxa` lives: an `extraResource` when packaged (osascript
+ * cannot read a script inside the asar), the source tree in a dev run.
+ */
+export function macHelperScriptPath(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'fullscreen-mac.jxa')
+    : join(app.getAppPath(), 'src', 'main', 'fullscreen-mac.jxa');
+}
+
+/** By absolute path, like PowerShell on Windows: never whatever PATH finds. */
+const OSASCRIPT = '/usr/bin/osascript';
+
+function spawnMacHelper(): HelperProcess {
+  const script = macHelperScriptPath();
+  vlog('spawning the fullscreen helper:', script);
+  return spawn(OSASCRIPT, ['-l', 'JavaScript', script, String(MAC_SAMPLE_MS / 1000)], {
+    stdio: ['ignore', 'pipe', 'pipe']
+  }) as unknown as HelperProcess;
 }
 
 /**
@@ -816,8 +857,9 @@ export function createFullscreenWatch(deps: FullscreenWatchDeps): FullscreenWatc
   const now = deps.now ?? ((): number => Date.now());
   const winDisplays = deps.winDisplays ?? liveWinDisplays;
 
-  /** The Windows helper, created on first use and torn down by `stop`. */
+  /** The platform's helper, created on first use and torn down by `stop`. */
   let winProbe: WinProbe | null = null;
+  let macProbe: HelperProbe<MacSample> | null = null;
 
   // On Windows the helper's sample is put into DIPs before the decision sees
   // it, so the window and the dog's display are in the same units on every
@@ -829,16 +871,34 @@ export function createFullscreenWatch(deps: FullscreenWatchDeps): FullscreenWatc
           winProbe ??= createWinProbe({ spawn: deps.spawnWinHelper ?? spawnWinHelper });
           return winSampleToDip(await winProbe.probe(), winDisplays);
         }
-      : probeFrontmostWindows);
+      : async (): Promise<ActiveWindowInfo[]> => {
+          macProbe ??= createHelperProbe({
+            spawn: deps.spawnMacHelper ?? spawnMacHelper,
+            parse: parseMacLine,
+            respawnAfterMs: MAC_HELPER_RESPAWN_MS
+          });
+          const sample = await macProbe.probe();
+          // No line yet is unknown here, where Windows reads it as "no window":
+          // see `ProbeAliveError`.
+          if (sample === null) throw new ProbeAliveError('the helper has not reported yet');
+          return frontmostWindows(sample.active, sample.open);
+        });
+
+  function stopHelpers(): void {
+    winProbe?.stop();
+    winProbe = null;
+    macProbe?.stop();
+    macProbe = null;
+  }
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running = false;
   let inFlight = false;
   /**
    * `true` when this platform has no probe at all, so nothing is ever spawned
-   * and no failure is ever logged: on Linux `get-windows` needs X11 libraries
-   * we do not ship and there is no PowerShell path, and three timed-out probes
-   * to establish that is three probes too many.
+   * and no failure is ever logged: Linux has neither `osascript` nor the
+   * PowerShell path, and three failed probes to establish that is three probes
+   * too many.
    *
    * This is the *only* permanent give-up left, and deliberately so: it is a hard
    * fact about the platform, known before a single probe runs, and it cannot
@@ -1043,10 +1103,15 @@ export function createFullscreenWatch(deps: FullscreenWatchDeps): FullscreenWatc
       // It is still unknown, and falls through to the same hold and decay as
       // a failure below. `lastSuccessAt` is deliberately left alone: the hold
       // is measured from the last *reading*, or it would never run out.
-      const alive = error instanceof NoActiveWindowError;
-      failures = alive ? 0 : failures + 1;
+      const alive = error instanceof ProbeAliveError;
+      // "No line yet" neither extends a run nor ends one: a helper replaced
+      // after `MAC_HELPER_RESPAWN_MS` starts with it, and resetting the count
+      // there would repeat the thirty-failures warning every five minutes for
+      // a helper that never works.
+      if (error instanceof NoActiveWindowError) failures = 0;
+      else if (!alive) failures += 1;
       if (alive && !noWindowFront) {
-        vlog('fullscreen watch: no window found for the frontmost app; treating that as unknown');
+        vlog(`fullscreen watch: ${error.message}; treating that as unknown`);
       }
       noWindowFront = alive;
       // The first failure of a run is a diagnostic, not a problem. Only a run
@@ -1059,8 +1124,8 @@ export function createFullscreenWatch(deps: FullscreenWatchDeps): FullscreenWatc
           `could not read the active window ${WARN_AFTER_FAILURES} times in a row; the dog ` +
             'will not sleep over fullscreen video until this clears. Still trying every ' +
             `${backoffMs} ms. On macOS this needs no permission — bounds and owner are ` +
-            'enough — so it means a missing or unsupported get-windows build; on Windows ' +
-            'it means the PowerShell helper could not run:',
+            'enough — so it means the osascript helper could not run or stopped answering; ' +
+            'on Windows it means the PowerShell helper could not run:',
           error
         );
       }
@@ -1101,8 +1166,7 @@ export function createFullscreenWatch(deps: FullscreenWatchDeps): FullscreenWatc
         clearTimeout(timer);
         timer = null;
       }
-      winProbe?.stop();
-      winProbe = null;
+      stopHelpers();
     },
 
     isFullscreen(): boolean {
@@ -1135,8 +1199,7 @@ export function createFullscreenWatch(deps: FullscreenWatchDeps): FullscreenWatc
         failures = 0;
         lastSuccessAt = now();
       } else {
-        winProbe?.stop();
-        winProbe = null;
+        stopHelpers();
       }
       if (!running) return;
       if (on) void tick();

@@ -142,6 +142,15 @@ mac:
     # the app has launched, so without this key macOS bounces an icon into the
     # Dock for a moment on every start.
     LSUIElement: true
+  # The macOS fullscreen probe is `src/main/fullscreen-mac.jxa`, run once by
+  # `/usr/bin/osascript` (see `main/fullscreen-watch.ts`) and located through
+  # `process.resourcesPath`. Outside the asar because osascript cannot read a
+  # script inside it. Since 2026-11-29 it replaces the `get-windows` binary on
+  # this path; that package is still shipped and unpacked (above) until it is
+  # removed in its own change.
+  extraResources:
+    - from: src/main/fullscreen-mac.jxa
+      to: fullscreen-mac.jxa
 win:
   target:
     - target: nsis
