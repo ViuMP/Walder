@@ -1511,8 +1511,8 @@ with this fix is installed; none has been cut. Removing `get-windows` and moving
 
 Since the entry above nothing loaded `get-windows`: the mac fullscreen watch reads its own script,
 `src/main/fullscreen-mac.jxa`, and the Windows one reads `fullscreen-win.ps1`. The package was only still
-shipped, and it was the only native module in the app, so it went (`chore/remove-get-windows`, stacked on
-`fix/ws-port-leak`). `package.json` and the lockfile lose it and everything it pulled in; the production
+shipped, and it was the only native module in the app, so it went (in the same 0.4.1 as the
+entry above). `package.json` and the lockfile lose it and everything it pulled in; the production
 tree is now electron-store, ajv and env-paths, and `npm audit --omit=dev` reports 0.
 
 What left `electron-builder.yml`, and why each piece was there. `asarUnpack` existed because `get-windows`
@@ -1532,7 +1532,7 @@ win). The "no native build tooling in the archive" rule stays, as a guard agains
 WindowServer ports while it runs. `package.json` `"//win-npmRebuild"` and `"//check-asar"` were reworded;
 `dist:win` keeps `--config.npmRebuild=false`, because a Mac can never rebuild a native module for Windows.
 
-**Built and checked.** `npm run dist:mac` and `npm run dist:win`, both into `~/Walder-qa/2026-11-29-remove-get-windows/dist`, both exit 0 with `check:asar` passing: 431 entries in each of the
+**Built and checked.** `npm run dist:mac` and `npm run dist:win`, both into `~/Walder-qa/2026-11-29-remove-get-windows/dist` (logs kept beside it, the builds since deleted), both exit 0 with `check:asar` passing: 431 entries in each of the
 three archives (mac arm64, mac x64, win x64), no `app.asar.unpacked`, `fullscreen-mac.jxa` beside both mac
 archives and `fullscreen-win.ps1` beside the Windows one. Against the installed 0.4.0 archive the new mac one
 only loses packages: `get-windows` and 27 that came with its compiler (`tar`, `undici`, `node-fetch`,

@@ -13,7 +13,7 @@ A fix for Macs: Walder could make macOS log you out and close every app after a 
 Unsigned installers for macOS on Apple Silicon, macOS on Intel and Windows x64; see the [first-launch steps](https://github.com/ViuMP/Walder).
 
 ### Fixed
-- **macOS logged you out every few days** (seen on macOS 27.2.1): to tell whether a full-screen video is in front, Walder started two small helper programs every two seconds. macOS's window server keeps a little bookkeeping for every program that talks to it, and it never gave that back for these short-lived ones; after about four days of use the window server ran out, macOS stopped it, and that logs you out and closes every open app. Walder now starts one helper and keeps it running, so nothing piles up. If this happened to you, updating is the fix; until then, quitting Walder stops it.
+- **macOS logged you out every few days** (seen on macOS 27.2.1): to tell whether a full-screen video is in front, Walder started two small helper programs every two seconds. macOS's window server keeps a little bookkeeping for every program that talks to it, and it never gave that back for these short-lived ones; after about four days of use the window server ran out, macOS stopped it, and that logs you out and closes every open app. Walder now starts one helper and keeps it running, so nothing piles up. If this happened to you, updating is the fix; until you can, quitting Walder when you do not need it keeps it from building up.
 
 ### Changed
 - **Sleep during fullscreen video** may react up to a second later than before, because the one helper reads the screen once a second.
