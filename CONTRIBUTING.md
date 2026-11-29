@@ -90,6 +90,7 @@ src/main/       Electron main process: windows, tray, timers, poller, hook
                 language-boot.ts         sets main's language; must stay index.ts's first import
                 provider-chains.ts       the provider chains, richest first
                 services-main.ts         the per-service login table
+                fullscreen-mac.jxa       the macOS fullscreen helper: one osascript, one line per sample
 src/providers/  The seven usage sources and the chain that orders them.
 src/preload/    The contextBridge seams: index.ts for the dog and the card,
                 settings.ts for the Walder window (five calls, nothing else).
@@ -116,7 +117,7 @@ includes an honest list of what no human has ever verified.
 | `npm run build` | Compile main, preload and renderer into `out/` |
 | `npm run sprites` | Open the animation gallery: every animation of the loaded sheet at 4x with its name, frame count and frame durations, a coat switcher, a "play once" button for the one-shots, and a 1-px grid toggle. This is how the artwork gets approved |
 | `npm run probe` | Ask every usage provider once, from the terminal, and print what each said |
-| `npm run probe:fullscreen` | macOS only: once a second, print the frontmost app's windows (bounds only, never titles or URLs) with the fullscreen rule's verdict against every display (primary first, in get-windows' top-left coordinates). Ctrl-C to stop. The measurement tool for a fullscreen state the watch misses |
+| `npm run probe:fullscreen` | macOS only: once a second, print the frontmost app's windows (bounds only, never titles or URLs) with the fullscreen rule's verdict against every display (primary first, in top-left coordinates). Ctrl-C to stop. The measurement tool for a fullscreen state the watch misses. |
 | `npm run probe -- --keys` | Same, but prints only the key names of each usage payload, never the numbers — the fastest way to check what a provider's response actually contains before deciding whether a new key is a real window or noise |
 | `npm test` / `npm run test:watch` | Run the unit tests |
 | `npm run typecheck` | Type-check everything without emitting |
@@ -142,6 +143,11 @@ rule everybody has to remember.
   rejects `node:*` imports too.
 - **Never log usage payload values**, only key names.
   [`test/log-hygiene.test.ts`](test/log-hygiene.test.ts) enforces it.
+- **macOS: nothing on the fullscreen path starts a process per poll** (one
+  long-lived helper; each process that connects to the WindowServer and exits
+  leaks a Mach port on macOS 27.2.1, see `docs/DECISIONS.md`).
+  `test/fullscreen-watch.test.ts` ▸ "the macOS helper, wired into the watch"
+  covers it.
 - **Never refresh the Claude Code / Codex CLI tokens ourselves.** Renewal is
   delegated to the CLI: [`src/main/claude-renew.ts`](src/main/claude-renew.ts)
   spawns `claude -p` and never touches the token.
