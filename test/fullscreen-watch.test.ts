@@ -1,7 +1,7 @@
 /**
  * The fullscreen watch: the polling shell around the pure decision.
  *
- * The probe is injected, so none of this touches `get-windows`, PowerShell or
+ * The probe is injected, so none of this touches `osascript`, PowerShell or
  * the OS. What is asserted is the behaviour that only exists at this level:
  *
  *  - **fail-soft.** A probe that throws — a missing binary, an unsupported
@@ -69,8 +69,8 @@ const OTHER: Rect = { x: 1440, y: 0, width: 1920, height: 1080 };
 const SELF = { names: ['Walder'], processId: 1 };
 
 /**
- * What `get-windows` lists (`openWindows()`) while the app in front has no
- * window: somebody else's, in the package's own shape.
+ * What the macOS helper lists (`open`) while the app in front has no
+ * window: somebody else's, in the helper's own shape.
  */
 const LISTED = [{ bounds: { x: 0, y: 25, width: 1440, height: 700 }, owner: { name: 'Notes', processId: 4242 } }];
 

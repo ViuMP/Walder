@@ -18,16 +18,17 @@
  *     the C1 regression coming back.
  *  2. **Everything the app actually loads.** `out/main/index.js`, and
  *     `electron-store`'s *real* dependency closure, read from `node_modules` at
- *     check time rather than from a list someone maintains by hand. This is what
- *     makes the aggressive `!node_modules/<name>/**\/*` exclusions in
- *     `electron-builder.yml` safe: add a dependency that needs one of those
- *     hoisted packages and this fails at build time, loudly, instead of the app
- *     dying at `new Store(...)` on someone's desktop with no window to say so.
- *  3. **Per-platform native tooling.** `@mapbox/node-pre-gyp`, `node-gyp` and
- *     `node-addon-api` are `get-windows`'s *compiler*, never loaded at run time,
- *     and must be absent everywhere. `get-windows` itself must be present on
- *     macOS (the fullscreen probe) and absent on Windows (a Mac build ships no
- *     Windows addon).
+ *     check time rather than from a list someone maintains by hand. Should a
+ *     `files` exclusion or electron-builder's own pruning ever drop one of them,
+ *     this fails at build time, loudly, instead of the app dying at
+ *     `new Store(...)` on someone's desktop with no window to say so.
+ *  3. **No native build tooling, and the fullscreen helper beside the archive.**
+ *     `@mapbox/node-pre-gyp`, `node-gyp` and `node-addon-api` were the compiler
+ *     of `get-windows`, a dependency until 2026-11-29; nothing in the production
+ *     tree needs them now, and they must stay out. The fullscreen watch starts a
+ *     script that ships as an `extraResource` next to `app.asar` —
+ *     `fullscreen-mac.jxa` on macOS, `fullscreen-win.ps1` on Windows — and
+ *     without it the watch can never arm, so its absence fails the check.
  *
  * The asar header is parsed here rather than shelled out to `npx asar`, and the
  * format is simple enough that doing so is shorter than depending on a package
@@ -241,6 +242,12 @@ const BARK_ASSET = /^out\/renderer\/assets\/bark-[\w-]+\.wav$/u;
 
 export type AsarPlatform = 'mac' | 'win';
 
+/** The script `main/fullscreen-watch.ts` runs, by platform. See electron-builder.yml. */
+export const FULLSCREEN_HELPER: Record<AsarPlatform, string> = {
+  mac: 'fullscreen-mac.jxa',
+  win: 'fullscreen-win.ps1'
+};
+
 /** Which platform's archive this is, from where electron-builder put it. */
 export function platformOf(path: string): AsarPlatform {
   return path.includes(`.app${sep}Contents${sep}Resources`) ? 'mac' : 'win';
@@ -290,14 +297,10 @@ export function checkAsar(path: string, nodeModules = join(root, 'node_modules')
     }
   }
 
-  // `get-windows`: the macOS fullscreen probe, and a module the Windows build
-  // could not load even if it wanted to.
-  const getWindows = has('node_modules/get-windows');
-  if (platform === 'mac' && !getWindows) {
-    problems.push('missing node_modules/get-windows — the macOS fullscreen watch cannot arm');
-  }
-  if (platform === 'win' && getWindows) {
-    problems.push('ships node_modules/get-windows, whose addon has no Windows build here');
+  // The fullscreen helper: an `extraResource`, so beside the archive, not in it.
+  const helper = FULLSCREEN_HELPER[platform];
+  if (!existsSync(join(dirname(path), helper))) {
+    problems.push(`missing ${helper} beside app.asar — the fullscreen watch cannot start its helper`);
   }
 
   return { path, platform, entryCount: entries.length, problems };
@@ -326,6 +329,20 @@ export function findAsars(dir: string): string[] {
 }
 
 /**
+ * Was this archive packed while `get-windows` was a dependency (before
+ * 2026-11-29)?
+ *
+ * The version filter below was enough until a contract rule changed without a
+ * version bump: the released 0.4.0 unpacks left in `release/` are this version,
+ * have no `fullscreen-mac.jxa` beside them, and would fail a good `dist:win`
+ * and the suite for a rule that did not exist when they were built. A fresh
+ * build cannot contain the package, so this never hides a new archive.
+ */
+export function packedWithGetWindows(path: string): boolean {
+  return asarEntries(path).some((entry) => entry.startsWith('node_modules/get-windows/'));
+}
+
+/**
  * Check `given` archives, or with none, this version's archives under `dir` —
  * `release/` by default, the overridden output directory when `dist:mac` /
  * `dist:win` call it (2026-11-19). Returns the exit code.
@@ -341,9 +358,15 @@ export function runCheck(dir: string, given: readonly string[] = []): number {
     given.length > 0
       ? given
       : findAsars(dir).filter((path) => {
-          if (asarPackageVersion(path) === version) return true;
-          console.log(`  skip  ${relative(root, path)}  (not ${String(version)})`);
-          return false;
+          if (asarPackageVersion(path) !== version) {
+            console.log(`  skip  ${relative(root, path)}  (not ${String(version)})`);
+            return false;
+          }
+          if (packedWithGetWindows(path)) {
+            console.log(`  skip  ${relative(root, path)}  (packed before get-windows was removed)`);
+            return false;
+          }
+          return true;
         });
 
   if (targets.length === 0) {

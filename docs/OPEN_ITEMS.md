@@ -6,7 +6,7 @@ names where the evidence is. History lives elsewhere: the dated overview this li
 is [`handoffs/OVERVIEW_2026-11-18.md`](handoffs/OVERVIEW_2026-11-18.md), and the finished 0.2.6
 roadmap is [`CODENOTCH_GAP_ANALYSIS.md`](CODENOTCH_GAP_ANALYSIS.md).
 
-Last updated 2026-11-29 (Walder 0.4.0, released 2026-11-21: PRs #36–#41; the WindowServer port-leak fix is on `fix/ws-port-leak`, unreleased). Evidence paths are from the repo root.
+Last updated 2026-11-29 (Walder 0.4.0, released 2026-11-21: PRs #36–#41; the WindowServer port-leak fix is on `fix/ws-port-leak`, unreleased; `get-windows` removed on `chore/remove-get-windows`, 2026-11-29). Evidence paths are from the repo root.
 
 ## Needs an on-screen check: Mac
 
@@ -30,7 +30,7 @@ The macOS fullscreen watch now reads one long-lived `osascript` helper instead o
 
 - **Sleep over a fullscreen video and wake**, in a packaged build with the new helper: QA 6.1, 6.2, 6.9, 6.10, 6.11 and 6.11a (the first reading now comes one poll, 2 s, after launch or after ticking the tray switch). `docs/QA-CHECKLIST.md` §6
 - **A `done` bubble leaves** when he returns to the terminal (it reads the same fullscreen/active-window state). `docs/QA-CHECKLIST.md`
-- **One helper, no port climb** (new, QA 6.11b): with Walder running for a few minutes, `pgrep -P <Walder pid> osascript` shows exactly one helper and no `get-windows/main` child ever appears; the WindowServer's port count (`top -l 1 -pid $(pgrep -x WindowServer) -stats pid,ports`) does not climb by about one a second (the port count could not be read on 2026-11-29: the installed 0.4.0 was leaking beside the test build, so quit every other Walder first). `docs/QA-CHECKLIST.md` 6.11b; `~/Walder-qa/2026-11-29-ws-port-leak/NOTES.md`
+- **One helper, no port climb** (new, QA 6.11b): with Walder running for a few minutes, `pgrep -P <Walder pid> osascript` shows exactly one helper and no other short-lived child process appears; the WindowServer's port count (`top -l 1 -pid $(pgrep -x WindowServer) -stats pid,ports`) does not climb by about one a second (the port count could not be read on 2026-11-29: the installed 0.4.0 was leaking beside the test build, so quit every other Walder first). `docs/QA-CHECKLIST.md` 6.11b; `~/Walder-qa/2026-11-29-ws-port-leak/NOTES.md`
 
 Not run yet (the session can, no Victor needed):
 
@@ -72,6 +72,7 @@ Needs Victor at the PC (the session may not change Windows settings or sign in):
 - Narrator rows 11.2 and 11.3; Cursor with a signed-in account; Windows 10 (claimed in INSTALL.md, never tested). 
 - Never seen: M3 on mixed-scale monitors, W6 on a second monitor, a real browser's F11 or video fullscreen, the zero-cap row before the first poll, the stale line of 4.7a. `docs/handoffs/WINDOWS_AUDIT_2026-11_REPORT.md`
 - PC tidied 2026-11-19 (13 worktrees, the stash and 15 old branches removed; each checked first; the saved patches were then judged shipped, superseded or abandoned, the one live fix landed as PR #34, and `pc-wip-2026-11` was deleted on 2026-11-19. A last zip of it is in the PC's `Walder-qa\2026-11-18-win\pc-wip-2026-11.zip`, safe to delete). Left for Victor: the Node.js firewall block rule made by Cancel on 2026-11-18; 30 stale folders in the PC checkout's `.git\worktrees` that git cannot delete because an ACL (apparently set by Codex's sandbox) denies it, harmless; Antigravity stays for Gemini. `docs/handoffs/WINDOWS_SESSION_2026-11_REPORT.md` §7
+- **Windows installer after the `get-windows` removal** (new, 2026-11-29): the installer is now built from the single top-level `files` list (no `win` ▸ `files`; `get-windows` and its compiler are no longer in the tree). Install it on the PC and confirm it starts, the dog sleeps over a fullscreen video and wakes (the PowerShell helper is unchanged, but the package around it was rebuilt differently), and `resources\fullscreen-win.ps1` is present. `electron-builder.yml` ▸ `# ONE LIST`; `scripts/check-asar.ts`
 
 ## Fixes
 
@@ -82,7 +83,6 @@ sessions, one Retry-After rule (P4), the discovery helper (P8), the electron-bui
 picomatch exclusion, `dist:win`/`dist:mac` output override, the doubled Launch at login line.
 
 - **WindowServer port leak: no release carries the fix yet (2026-11-29).** Walder 0.4.0, as installed, starts two `get-windows` processes every 2 s and kept leaking until the kernel killed the WindowServer and logged Victor out (2026-11-22 21:54, 2026-11-29 13:32; 305,834 ports at about 57 a minute is about 90 waking hours). Until a release with `fix/ws-port-leak` is installed, quit Walder when it is not needed or log out every 3 days. No release has been cut. `~/Walder-qa/2026-11-29-ws-port-leak/NOTES.md`
-- `get-windows` is still a dependency and is still packaged and asar-unpacked, though the app no longer loads it. Remove it as its own change: `package.json` and the lockfile, `electron-builder.yml` (`asarUnpack`, the `files` notes, the mac target note), `scripts/check-asar.ts` and its test, and `scripts/fullscreen-probe.ts` (`npm run probe:fullscreen` still starts `get-windows` once a second, so it leaks two WindowServer ports a second while it runs). `electron-builder.yml`; `scripts/fullscreen-probe.ts`
 - Which macOS versions leak the WindowServer port is not known: only 27.2.1 was measured. Whether Apple fixes it does not change the design: nothing on the fullscreen path may start a process per poll. The new helper is also not checked on an Intel Mac or on macOS before 27 (`osascript` JXA exists there, but the script was only run on 27.2.1 arm64). Behaviour to watch: a reading is up to 1 s old, the first poll after launch is "unknown", and a dead or silent helper is replaced only after 5 minutes (12 an hour at worst), the watch "unknown" until then. `src/main/fullscreen-watch.ts` ▸ `MAC_SAMPLE_MS`, `MAC_HELPER_RESPAWN_MS`
 - `dist:mac:signed` and `dist:all` have the same output-override fault `dist:mac` had (arguments land on `ditto`; the post-hook reads `release/`). Fix when a signed build is first attempted. `package.json`
 - A Codex automatic approval review fires `PermissionRequest` exactly like a human prompt, so Walder may show "Codex waiting" while the review runs (the 3 s grace hides short ones). Needs two verbose-log runs, review on and off. `src/main/hook-server.ts`; QA 7.18b

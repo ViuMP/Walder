@@ -1,20 +1,17 @@
 /**
- * The two copies of the packaging file list, kept honest.
+ * The packaging file list, kept to one copy.
  *
- * `electron-builder.yml` carries the `files` list twice: once at the top level
- * and once under `win`, because a platform section's `files` REPLACES the
- * top-level list rather than extending it, and YAML can alias a sequence but not
- * append to one. (The object form that would allow an alias plus an extra entry —
- * `- from: .` / `filter: *anchor` — is rejected by electron-builder's own schema
- * for a platform section, verified 2026-09-08.)
- *
- * Duplication that nobody checks is duplication that drifts, and the drift here
- * is expensive: the Windows list held only `'!node_modules/get-windows/**\/*'`,
- * which electron-builder read as "the whole project directory except that", so
- * every Windows installer shipped `/src`, `/test`, `/art`, `/design`, `/docs`,
- * `/scripts`, the tsconfigs and the README inside `app.asar`. This test is the
- * cheap half of the guard (`npm run check:asar`, run by `dist:mac`/`dist:win`, is the
- * half that reads the archive that was really built).
+ * A platform section's `files` in `electron-builder.yml` REPLACES the top-level
+ * list rather than extending it. The Windows section once held only
+ * `'!node_modules/get-windows/**\/*'`, which electron-builder read as "the whole
+ * project directory except that", so every Windows installer shipped `/src`,
+ * `/test`, `/art`, `/design`, `/docs`, `/scripts`, the tsconfigs and the README
+ * inside `app.asar`. Until 2026-11-29 the list was repeated under `win` for that
+ * one exclusion; `get-windows` is no longer a dependency, so no platform has a
+ * reason for a list of its own, and one appearing is the old fault on its way
+ * back. This test is the cheap half of the guard (`npm run check:asar`, run by
+ * `dist:mac`/`dist:win`, is the half that reads the archive that was really
+ * built).
  *
  * The YAML is read with a five-line indentation-aware reader rather than a
  * library: the only structure needed is "the list items under this key", and
@@ -29,9 +26,6 @@ import { readText } from './support/host';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG = join(root, 'electron-builder.yml');
-
-/** The Windows-only line, and the only difference the two lists may have. */
-const WINDOWS_ONLY = "'!node_modules/get-windows/**/*'";
 
 /**
  * The `- …` items directly under `key:` at `indent` spaces, comments and blank
@@ -60,17 +54,26 @@ describe('electron-builder.yml', () => {
   // Windows checkout ends each one with CRLF (`test/support/host.ts`).
   const yaml = readText(CONFIG);
 
-  it('gives Windows the whole top-level list, not just a negation', () => {
-    const shared = listUnder(yaml, 'files', 0);
-    const windows = listUnder(yaml, 'files', 2);
-
-    // The failure this exists for: a Windows list that is only exclusions means
-    // "ship everything else", i.e. the entire working tree.
-    expect(windows.every((entry) => entry.startsWith("'!"))).toBe(false);
-    expect(windows).toEqual([...shared, WINDOWS_ONLY]);
+  it('has one file list: no platform section replaces it with its own', () => {
+    // Settings only, so the prose that explains the old `win` list cannot match.
+    const settings = yaml.split('\n').filter((line) => !line.trim().startsWith('#'));
+    expect(settings.filter((line) => line.trimEnd() === 'files:')).toEqual(['files:']);
+    expect(settings.filter((line) => /^\s+files:/u.test(line))).toEqual([]);
+    // And nothing is unpacked: the one package that needed it is gone.
+    expect(settings.some((line) => line.trim().startsWith('asarUnpack'))).toBe(false);
   });
 
-  it('actually ships something, so neither list can be emptied by accident', () => {
+  it('ships each platform its fullscreen helper as an extra resource', () => {
+    const settings = yaml.split('\n').filter((line) => !line.trim().startsWith('#'));
+    const mac = settings.slice(settings.indexOf('mac:'), settings.indexOf('win:'));
+    const win = settings.slice(settings.indexOf('win:'), settings.indexOf('nsis:'));
+    expect(mac).toContain('    - from: src/main/fullscreen-mac.jxa');
+    expect(mac).toContain('      to: fullscreen-mac.jxa');
+    expect(win).toContain('    - from: src/main/fullscreen-win.ps1');
+    expect(win).toContain('      to: fullscreen-win.ps1');
+  });
+
+  it('actually ships something, so the list cannot be emptied by accident', () => {
     const shared = listUnder(yaml, 'files', 0);
     expect(shared).toContain('out/**/*');
     expect(shared).toContain('package.json');
@@ -186,18 +189,5 @@ describe('electron-builder.yml', () => {
     expect(nsh).toMatch(
       /!macro customUnInstall\n\s*\$\{ifNot\} \$\{isUpdated\}\n\s*DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "electron\.app\.Walder"\n\s*\$\{endIf\}\n!macroend/
     );
-  });
-
-  it('keeps the native build tooling out of both platforms', () => {
-    // `check:asar` asserts the same thing on the built archive; this says it at
-    // the level someone edits, so deleting a line here fails immediately rather
-    // than at the end of the next packaging run.
-    for (const pattern of [
-      "'!node_modules/@mapbox/**/*'",
-      "'!node_modules/node-gyp/**/*'",
-      "'!node_modules/node-addon-api/**/*'"
-    ]) {
-      expect(listUnder(yaml, 'files', 0), pattern).toContain(pattern);
-    }
   });
 });

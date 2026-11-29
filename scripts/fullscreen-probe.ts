@@ -10,15 +10,15 @@
  * (the watch hands all of them to `isFullscreenWindows`), every display, and
  * each window's verdict against each display.
  *
- * It loads `get-windows` the way `main/fullscreen-watch.ts` does (`lib/macos.js`
- * by file URL, without the screen-recording or accessibility prompts) and
- * prints only owner name, pid, bounds and the current rule's verdict. **Never a
- * title, URL or memory figure**: `get-windows` returns a browser's page title
- * and URL, and they are dropped here before anything is printed.
+ * It reads the watch's own helper, `src/main/fullscreen-mac.jxa`, started once
+ * and left running (never a process per sample: each one that connects to the
+ * WindowServer and exits costs it a Mach port, see `main/fullscreen-watch.ts`).
+ * The helper reports owner name, pid, path and bounds and nothing else, so
+ * there is **never a title or URL** to print.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { createInterface } from 'node:readline';
 import { coversDisplayAllowingMenuBar, coversDisplay } from '../src/core/fullscreen';
 import type { Rect } from '../src/core/geometry';
 
@@ -26,10 +26,6 @@ interface RawWindow {
   bounds?: Rect;
   owner?: { name?: string; processId?: number };
 }
-type Query = (options?: unknown) => Promise<unknown>;
-
-const OPTIONS = { screenRecordingPermission: false, accessibilityPermission: false };
-
 /** One AppKit screen frame, in points, bottom-left origin. */
 export interface AppKitFrame {
   x: number;
@@ -39,7 +35,7 @@ export interface AppKitFrame {
 }
 
 /**
- * AppKit frames to the top-left coordinates `get-windows` reports. The primary
+ * AppKit frames to the top-left coordinates the helper reports. The primary
  * (menu-bar) screen is `NSScreen.screens[0]`, not `mainScreen` (that is the one
  * holding the key window); it alone sits at (0, 0), and every flip is against its height.
  */
@@ -75,18 +71,19 @@ async function main(): Promise<void> {
     console.log('macOS only.');
     return;
   }
-  const url = pathToFileURL(join(process.cwd(), 'node_modules', 'get-windows', 'lib', 'macos.js')).href;
-  const mod = (await import(url)) as { activeWindow: Query; openWindows: Query };
   const displays = toTopLeft(screenFrames());
   displays.forEach((d, i) => {
     console.log(`display ${i}${i === 0 ? ' (primary)' : ''}: ${fmt(d)}`);
   });
 
-  for (;;) {
-    const [active, all] = (await Promise.all([mod.activeWindow(OPTIONS), mod.openWindows(OPTIONS)])) as [
-      RawWindow | undefined,
-      RawWindow[] | undefined
-    ];
+  // One sample a second, as the watch's helper writes them.
+  const helper = spawn(
+    '/usr/bin/osascript',
+    ['-l', 'JavaScript', join(process.cwd(), 'src', 'main', 'fullscreen-mac.jxa'), '1'],
+    { stdio: ['ignore', 'pipe', 'inherit'] }
+  );
+  for await (const line of createInterface({ input: helper.stdout })) {
+    const { active, open: all } = JSON.parse(line) as { active?: RawWindow | null; open?: RawWindow[] };
     const pid = active?.owner?.processId;
     const name = active?.owner?.name ?? '(none)';
     console.log(`${new Date().toISOString()}  front: ${name} pid ${pid ?? '?'}`);
@@ -99,7 +96,6 @@ async function main(): Promise<void> {
         .join('');
       console.log(`  window ${fmt(b)}${verdicts}`);
     }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 }
 
