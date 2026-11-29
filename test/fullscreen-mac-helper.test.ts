@@ -81,6 +81,9 @@ describe.runIf(process.platform === 'darwin')('fullscreen-mac.jxa, run by osascr
       const lines = run.stdout.split('\n').filter((l) => l.length > 0);
       expect(lines).toHaveLength(2);
       for (const line of lines) {
+        // `{}` is the helper's "unknown" (no window list at all), which a CI
+        // runner without a window session may legitimately answer.
+        if (line === '{}') continue;
         const sample = JSON.parse(line) as { active: unknown; open: unknown[] };
         expect(Array.isArray(sample.open)).toBe(true);
         sample.open.forEach(expectWindowShape);
