@@ -1494,12 +1494,12 @@ sample costs about 4 ms. It followed an app switch (Chrome, Finder, Chrome) with
   worst), because every started process costs a port. Until then the watch is "unknown" and the dog does not
   sleep over a film.
 
-**Checked in a packaged build.** An arm64 `--dir` build on an isolated profile, 12 minutes beside the
+**Checked in a packaged build.** An arm64 `--dir` build on its own settings folder (but the real log file), 12 minutes beside the
 installed 0.4.0: one `osascript` child throughout, no `get-windows/main` child, the helper gone when the app
 quit, and three full-screen changes in Chrome (entered, left, entered) each logged within about a second of
 0.4.0's own line. An independent review then found two faults, both fixed after that build: a missing window
 list would have crashed the helper (`CFRelease(NULL)`), and a helper that never works would have repeated the
-thirty-failures warning every five minutes. The suite is 3821 green.
+thirty-failures warning every five minutes. The suite is 3823 green.
 
 **Not done or not checked.** Not watched on screen (the above is from the log): sleep over a fullscreen video
 and wake (QA 6.1, 6.2, 6.9–6.11a), a `done` bubble leaving when he returns to the terminal, and the port count

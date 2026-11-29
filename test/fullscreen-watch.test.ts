@@ -1866,3 +1866,50 @@ describe('the macOS helper, wired into the watch (2026-11-29 port leak)', () => 
     w.stop();
   });
 });
+
+describe('createFullscreenWatch: the failure count across a helper that has no line yet', () => {
+  /** A watch whose probe throws whatever the script says next. */
+  function throwing(script: readonly Error[]): { poll: () => Promise<void>; warnings: () => number; done: () => void } {
+    let index = 0;
+    const quiet = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const watch = createFullscreenWatch({
+      onChange: () => undefined,
+      enabled: () => true,
+      displays: () => [DISPLAY],
+      self: () => SELF,
+      probe: async () => {
+        throw script[index++] ?? new Error('script ran out');
+      }
+    });
+    return {
+      poll: () => watch.pollNow(),
+      warnings: () => quiet.mock.calls.filter((call) => call.join(' ').includes('times in a row')).length,
+      done: () => quiet.mockRestore()
+    };
+  }
+
+  const failed = (n: number): Error[] => Array.from({ length: n }, () => new Error('helper exited'));
+
+  it('warns once when a replaced helper starts with "no line yet" and then fails again', async () => {
+    // A helper that never works is replaced every MAC_HELPER_RESPAWN_MS, and
+    // each replacement begins with a ProbeAliveError. Resetting the count
+    // there repeated the thirty-failures warning every five minutes.
+    const script = [...failed(WARN_AFTER_FAILURES), new ProbeAliveError('not yet'), ...failed(WARN_AFTER_FAILURES)];
+    const w = throwing(script);
+    for (let i = 0; i < script.length; i++) await w.poll();
+    expect(w.warnings()).toBe(1);
+    w.done();
+  });
+
+  it('still ends the run on "no window for the frontmost app", which is a probe that answered', async () => {
+    const script = [
+      ...failed(WARN_AFTER_FAILURES - 1),
+      new NoActiveWindowError('no window'),
+      ...failed(WARN_AFTER_FAILURES - 1)
+    ];
+    const w = throwing(script);
+    for (let i = 0; i < script.length; i++) await w.poll();
+    expect(w.warnings()).toBe(0);
+    w.done();
+  });
+});

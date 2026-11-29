@@ -1117,9 +1117,10 @@ export function createFullscreenWatch(deps: FullscreenWatchDeps): FullscreenWatc
       // The first failure of a run is a diagnostic, not a problem. Only a run
       // long enough to mean something really is broken earns a warning —
       // exactly one, since `failures` only ever reaches this number once per
-      // run.
-      if (failures === 1) vlog('could not read the active window; holding the last state:', error);
-      if (failures === WARN_AFTER_FAILURES) {
+      // run. Only on the poll that moved the count: a "no line yet" poll
+      // leaves it where it was, and must not say either line a second time.
+      if (!alive && failures === 1) vlog('could not read the active window; holding the last state:', error);
+      if (!alive && failures === WARN_AFTER_FAILURES) {
         warn(
           `could not read the active window ${WARN_AFTER_FAILURES} times in a row; the dog ` +
             'will not sleep over fullscreen video until this clears. Still trying every ' +
