@@ -17,7 +17,7 @@ hb = Handbook(
     title="Walder, and what he is telling you",
     subtitle="Every face, wiggle and speech bubble the desk dog has — what each one means, "
              "and the five minutes of setup that has to happen first.",
-    eyebrow="Walder 0.4.0 · new-user handbook",
+    eyebrow="Walder 0.4.1 · new-user handbook",
     thesis="Walder has exactly one job: tell you how much of your Claude 5-hour window is gone "
            "without you having to ask. His face follows that single number. His bark names any "
            "window that has just crossed a threshold. Everything else he does is either a "
@@ -27,7 +27,7 @@ hb = Handbook(
           ("Lives in", "the menu bar, and one corner of your screen"),
           ("Setup", "about five minutes, once"),
           ("His face follows", "the Claude 5-hour window only")],
-    footer="Walder handbook · built from the shipped sprite sheet and behaviour code, v0.4.0 · "
+    footer="Walder handbook · built from the shipped sprite sheet and behaviour code, v0.4.1 · "
            "sprites are Victor's own illustrations, used 1:1",
 )
 
@@ -347,7 +347,7 @@ hb.step("The five things a bubble can be", [
                  "It is an acknowledgement, not a message."),
     ]),
     W.bubbles([
-        ("Walder 0.4.1 is out", "<b>An update notice.</b> A newer Walder exists. Once per version, and "
+        ("Walder 0.4.2 is out", "<b>An update notice.</b> A newer Walder exists. Once per version, and "
                          "it waits for a click like the rest — the line is the whole "
                          "message; the actual <span class='chip'>Download…</span> link lives in "
                          "the menu, where you can read it at leisure."),
@@ -481,7 +481,7 @@ hb.step("Everything he can do, and who starts it", [
                     "Yawn, stretch, shake, back to standing."),
     ]),
     W.group("Drawn, validated, and never played",
-            "These are in the sheet and pass every check, but <b>nothing in 0.4.0 triggers "
+            "These are in the sheet and pass every check, but <b>nothing in 0.4.1 triggers "
             "them</b>. You will only ever see them in the developer gallery. Not bugs — spare "
             "vocabulary, waiting for a reason to exist.", [
         W.anim_card("walk", "nothing", "A trot. He has no reason to walk anywhere yet.", True),
@@ -656,7 +656,7 @@ hb.step("The menu, item by item", [
                              "started with <span class='chip'>WALDER_DEV=1</span>): "
                              "<b>Inject usage</b>, <b>Simulate hook</b> and the other fake-data "
                              "items. A normal install does not show it."],
-        ["<b>Check for updates now</b>", "Reads <b>Update available: 0.4.1 — Download…</b> once a "
+        ["<b>Check for updates now</b>", "Reads <b>Update available: 0.4.2 — Download…</b> once a "
                                          "newer Walder actually exists. Clicking "
                                          "<b>Download…</b> opens the release page in your "
                                          "browser — Walder never installs anything by itself. "

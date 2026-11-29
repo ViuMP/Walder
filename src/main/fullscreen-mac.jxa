@@ -1,0 +1,103 @@
+// Walder — the macOS half of the fullscreen watch.
+//
+// JavaScript for Automation, run once by `/usr/bin/osascript -l JavaScript` and
+// left running: it writes one JSON line per sample to stdout and the parent
+// (`main/fullscreen-watch.ts`) keeps the newest. Not a `.js` file on purpose:
+// `ObjC` and `$` exist only under osascript, so no linter or bundler may read it.
+//
+// WHY ONE LONG-LIVED PROCESS (2026-11-29). Until 0.4.0 the watch ran the
+// `get-windows` Swift binary twice every two seconds. On macOS 27.2.1 the
+// WindowServer keeps one Mach port for every process that connects to it and
+// exits, so about 57 short-lived helpers a minute walked it to its port limit
+// (305,834) in about 90 waking hours; the kernel then killed the WindowServer
+// and macOS logged the owner out, closing every app. This script connects once
+// and stays: 5,000 samples in one process added no ports. Evidence:
+// docs/DECISIONS.md and `~/Walder-qa/2026-11-29-ws-port-leak/NOTES.md`.
+//
+// WHAT A LINE IS. `{"active": <window or null>, "open": [<window>, ...]}`, each
+// window `{"bounds":{x,y,width,height},"owner":{name,processId,path}}`. These
+// are `get-windows` 10's two answers with its filters, so the parent's
+// `frontmostWindows` reads them unchanged: `open` is every on-screen window,
+// front to back, that is not fully transparent, is at least 50 px each way,
+// belongs to a running application and is not the Dock's; `active` is the first
+// of those owned by the frontmost app, or null when it has none. No frontmost
+// app at all is `{"active":null,"open":[]}`, and a sample that threw is `{}` —
+// both read as "unknown" by the parent, never as an empty desktop.
+//
+// PERMISSIONS. None. Bounds and owners need neither Screen Recording nor
+// Accessibility; window titles would, and are never read.
+//
+// HOW IT STOPS. The parent kills it. Should the parent die first, the process
+// is re-parented and `getppid()` changes, which is checked after every sample.
+//
+// The wait between samples runs the main run loop, which is also what keeps
+// `NSWorkspace.frontmostApplication` current in a process that lives for days.
+ObjC.import('AppKit');
+ObjC.import('CoreGraphics');
+ObjC.bindFunction('getppid', ['int', []]);
+ObjC.bindFunction('CFRelease', ['void', ['void *']]);
+
+function sample() {
+  var front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+  if (front.isNil()) return '{"active":null,"open":[]}';
+  var frontPid = front.processIdentifier;
+
+  var ref = $.CGWindowListCopyWindowInfo(
+    $.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements,
+    $.kCGNullWindowID
+  );
+  var listed = ObjC.castRefToObject(ref);
+  // No list at all (the WindowServer refused): unknown. Checked before the
+  // release because `CFRelease(NULL)` kills the process, past any `try`.
+  if (listed.isNil()) return '{}';
+  var list = ObjC.deepUnwrap(listed) || [];
+  // "Copy" hands us a reference the bridge does not release.
+  $.CFRelease(ref);
+
+  var open = [];
+  var active = null;
+  for (var i = 0; i < list.length; i++) {
+    var win = list[i];
+    if (win.kCGWindowAlpha === 0) continue;
+    var b = win.kCGWindowBounds;
+    if (!b || b.Width < 50 || b.Height < 50) continue;
+    var pid = win.kCGWindowOwnerPID;
+    var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+    if (app.isNil()) continue;
+    var bundleId = ObjC.unwrap(app.bundleIdentifier) || '';
+    if (bundleId === 'com.apple.dock') continue;
+    var url = app.bundleURL;
+    var entry = {
+      bounds: { x: b.X, y: b.Y, width: b.Width, height: b.Height },
+      owner: {
+        name: win.kCGWindowOwnerName || bundleId || '<Unknown>',
+        processId: pid,
+        path: url.isNil() ? '' : ObjC.unwrap(url.path)
+      }
+    };
+    open.push(entry);
+    if (active === null && pid === frontPid) active = entry;
+  }
+  return JSON.stringify({ active: active, open: open });
+}
+
+// argv[0]: seconds between samples (the parent passes half its poll interval).
+// argv[1]: how many samples to take, for tests; absent means until stopped.
+function run(argv) {
+  var seconds = parseFloat(argv[0]) > 0 ? parseFloat(argv[0]) : 1;
+  var limit = parseInt(argv[1], 10) > 0 ? parseInt(argv[1], 10) : Infinity;
+  var parent = $.getppid();
+  var out = $.NSFileHandle.fileHandleWithStandardOutput;
+  var loop = $.NSRunLoop.currentRunLoop;
+  for (var taken = 0; taken < limit; taken++) {
+    var line;
+    try {
+      line = sample();
+    } catch (error) {
+      line = '{}';
+    }
+    out.writeData($(line + '\n').dataUsingEncoding($.NSUTF8StringEncoding));
+    if ($.getppid() !== parent) break;
+    if (taken + 1 < limit) loop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(seconds));
+  }
+}
