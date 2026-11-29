@@ -6,7 +6,7 @@ names where the evidence is. History lives elsewhere: the dated overview this li
 is [`handoffs/OVERVIEW_2026-11-18.md`](handoffs/OVERVIEW_2026-11-18.md), and the finished 0.2.6
 roadmap is [`CODENOTCH_GAP_ANALYSIS.md`](CODENOTCH_GAP_ANALYSIS.md).
 
-Last updated 2026-11-21 (Walder 0.4.0, released 2026-11-21: PRs #36–#41). Evidence paths are from the repo root.
+Last updated 2026-11-29 (Walder 0.4.0, released 2026-11-21: PRs #36–#41; the WindowServer port-leak fix is on `fix/ws-port-leak`, unreleased). Evidence paths are from the repo root.
 
 ## Needs an on-screen check: Mac
 
@@ -25,6 +25,12 @@ Waiting for Victor (later, 2026-11-19), about 10 minutes at the Mac; the session
 - **Hooks on the Mac mini**: Walder's Claude Code and Codex hooks were installed there at 00:26 on 2026-11-20 from the launch offers, outside any QA step (Walder kept the original `~/.claude/settings.json` as `settings.json.walder-backup-2026-11-19T23-26-05-414Z`). Keep them, or remove them from the menu (Hooks ▸ Remove). `docs/handoffs/MAC_QA_2026-11-19_REPORT.md`
 
 Mac mini, 2026-11-20 (evidence `~/Walder-qa/2026-11-20-mac/`): passed 3.16 (Processor pre-filled Apple Silicon, draft = clipboard, Safari already signed in), §8 0.2.9 → 0.3.0 (every key kept, icon changed), 3.3b lying, and on PR #40 3.3d, 7.2b and 7.15d. Of the 0.2.8 observations: the card over a bubble no longer happens; the first-launch hooks notice staying up after Install, and a bark's text wrapped on two lines for 85–100 ms at Small, still happened and are fixed on PR #40 (QA 7.13b, 5.9i; to be re-seen on screen); the 4.8 stale marker needs the Mac asleep, which stops the session (not run). 9.15c, 9.19 and 6.12e were stopped on 2026-11-20 (Victor: not worth six hours now); 9.15c saw one silent check at +60 s; 6.12e's hover at the hour mark never ran. 7.13b and 5.9i (first frame) passed on PR #40.
+
+The macOS fullscreen watch now reads one long-lived `osascript` helper instead of starting a process per poll (`fix/ws-port-leak`, 2026-11-29; `docs/DECISIONS.md`). Checked by Claude on 2026-11-29 in a packaged arm64 build on the MacBook Pro (isolated profile, 12 minutes, `~/Walder-qa/2026-11-29-ws-port-leak/dist`): one `osascript` child the whole time, no `get-windows/main` child, the helper gone when the app quit, and three full-screen changes in Chrome (entered, left, entered) each logged within about a second of the installed 0.4.0 running beside it. Read from the log, not watched: nobody looked at the dog. That build predates two review fixes (the helper's guard for a missing window list; the failure count across a helper restart). Still for Victor, each ticked off separately:
+
+- **Sleep over a fullscreen video and wake**, in a packaged build with the new helper: QA 6.1, 6.2, 6.9, 6.10, 6.11 and 6.11a (the first reading now comes one poll, 2 s, after launch or after ticking the tray switch). `docs/QA-CHECKLIST.md` §6
+- **A `done` bubble leaves** when he returns to the terminal (it reads the same fullscreen/active-window state). `docs/QA-CHECKLIST.md`
+- **One helper, no port climb** (new, QA 6.11b): with Walder running for a few minutes, `pgrep -P <Walder pid> osascript` shows exactly one helper and no `get-windows/main` child ever appears; the WindowServer's port count (`top -l 1 -pid $(pgrep -x WindowServer) -stats pid,ports`) does not climb by about one a second (the port count could not be read on 2026-11-29: the installed 0.4.0 was leaking beside the test build, so quit every other Walder first). `docs/QA-CHECKLIST.md` 6.11b; `~/Walder-qa/2026-11-29-ws-port-leak/NOTES.md`
 
 Not run yet (the session can, no Victor needed):
 
@@ -75,6 +81,9 @@ the menu, out-of-date hook commands, the Windows hook dialog parent, Claude rene
 sessions, one Retry-After rule (P4), the discovery helper (P8), the electron-builder advisories, the
 picomatch exclusion, `dist:win`/`dist:mac` output override, the doubled Launch at login line.
 
+- **WindowServer port leak: no release carries the fix yet (2026-11-29).** Walder 0.4.0, as installed, starts two `get-windows` processes every 2 s and kept leaking until the kernel killed the WindowServer and logged Victor out (2026-11-22 21:54, 2026-11-29 13:32; 305,834 ports at about 57 a minute is about 90 waking hours). Until a release with `fix/ws-port-leak` is installed, quit Walder when it is not needed or log out every 3 days. No release has been cut. `~/Walder-qa/2026-11-29-ws-port-leak/NOTES.md`
+- `get-windows` is still a dependency and is still packaged and asar-unpacked, though the app no longer loads it. Remove it as its own change: `package.json` and the lockfile, `electron-builder.yml` (`asarUnpack`, the `files` notes, the mac target note), `scripts/check-asar.ts` and its test, and `scripts/fullscreen-probe.ts` (`npm run probe:fullscreen` still starts `get-windows` once a second, so it leaks two WindowServer ports a second while it runs). `electron-builder.yml`; `scripts/fullscreen-probe.ts`
+- Which macOS versions leak the WindowServer port is not known: only 27.2.1 was measured. Whether Apple fixes it does not change the design: nothing on the fullscreen path may start a process per poll. The new helper is also not checked on an Intel Mac or on macOS before 27 (`osascript` JXA exists there, but the script was only run on 27.2.1 arm64). Behaviour to watch: a reading is up to 1 s old, the first poll after launch is "unknown", and a dead or silent helper is replaced only after 5 minutes (12 an hour at worst), the watch "unknown" until then. `src/main/fullscreen-watch.ts` ▸ `MAC_SAMPLE_MS`, `MAC_HELPER_RESPAWN_MS`
 - `dist:mac:signed` and `dist:all` have the same output-override fault `dist:mac` had (arguments land on `ditto`; the post-hook reads `release/`). Fix when a signed build is first attempted. `package.json`
 - A Codex automatic approval review fires `PermissionRequest` exactly like a human prompt, so Walder may show "Codex waiting" while the review runs (the 3 s grace hides short ones). Needs two verbose-log runs, review on and off. `src/main/hook-server.ts`; QA 7.18b
 - minimatch is forced to 11.0.9 under electron-builder (`overrides` in `package.json`) until app-builder-lib declares >= 11.0.1. `@types/node` stays on 24 on purpose: it follows the Node in Electron 45 (`.github/dependabot.yml`). `package.json`

@@ -1456,3 +1456,54 @@ which is also how Yuna's five swatches appeared for free.
 
 `art/walder.json` regenerates byte-identical from `strips.py`, `CHECK.txt` says `RESULT: CLEAN`,
 and the suite is 2411 green with the merge in.
+
+## 2026-11-29 — the macOS fullscreen watch stops starting a process per poll (the WindowServer port leak)
+
+On 2026-11-29 at 13:32 Victor's MacBook Pro (macOS 27.2.1, build 26B131, Walder 0.4.0) logged him out and
+closed every app. The Mac did not reboot. The kernel had killed the WindowServer: "caught allocating too
+many mach ports. Num of ports allocated 305834". The same forced logout had happened on 2026-11-22 at 21:54;
+the kernel line for that one is no longer in the log.
+
+**How it was traced.** WindowServer's own log for the last 10 minutes showed 602 connections opened and
+closed, two every 2.11 s, from a process named `main`. Caught live, it was
+`app.asar.unpacked/node_modules/get-windows/main`, parent Walder: the fullscreen watch ran it twice per
+2 s poll (one process per poll since 0.1.0, two since 0.1.1), about 57 a minute. A dose test: 300 extra runs
+of the helper added 320 ports, and none were released in the 6 minutes watched. A control, 100 runs of
+`osascript` calling `CGMainDisplayID`, added 113. So the leak is in macOS, which keeps one Mach port for
+every process that connects to the WindowServer and exits, and any design that starts a process per poll
+triggers it. 305,834 ports at about 57 a minute is about 90 waking hours. Only 27.2.1 was measured.
+
+**What changed.** One long-lived helper, `src/main/fullscreen-mac.jxa`, is run once by
+`/usr/bin/osascript -l JavaScript` and streams one JSON line per sample (`active` and `open`, the fields and
+filters `get-windows` 10 used). The same line reader the Windows PowerShell helper uses
+(`createHelperProbe`) reads it. It ships as a macOS `extraResource`; it needs no permission and never reads
+a window title.
+
+**Measured on the prototype, same machine.** Its output matched `get-windows` at the same instant (the
+active window and the open list, in order). 5,000 samples in one process added no WindowServer ports beyond
+the background rate. Memory was flat over 30,000 samples, and over 12,000 samples with 37 windows listed. A
+sample costs about 4 ms. It followed an app switch (Chrome, Finder, Chrome) within one sample.
+
+**Behaviour that changes.**
+
+- A reading is up to 1 s old. The helper samples every `MAC_SAMPLE_MS` = 1 s, half the 2 s poll, so two polls
+  do not read the same line while it writes on time and the 2-poll debounce stays honest.
+- The first poll after launch, or after ticking the tray switch, has no line yet and is "unknown", so the
+  first reading comes one poll (2 s) later than before.
+- A helper that dies or goes silent is replaced only after `MAC_HELPER_RESPAWN_MS` = 5 minutes (12 an hour at
+  worst), because every started process costs a port. Until then the watch is "unknown" and the dog does not
+  sleep over a film.
+
+**Checked in a packaged build.** An arm64 `--dir` build on an isolated profile, 12 minutes beside the
+installed 0.4.0: one `osascript` child throughout, no `get-windows/main` child, the helper gone when the app
+quit, and three full-screen changes in Chrome (entered, left, entered) each logged within about a second of
+0.4.0's own line. An independent review then found two faults, both fixed after that build: a missing window
+list would have crashed the helper (`CFRelease(NULL)`), and a helper that never works would have repeated the
+thirty-failures warning every five minutes. The suite is 3821 green.
+
+**Not done or not checked.** Not watched on screen (the above is from the log): sleep over a fullscreen video
+and wake (QA 6.1, 6.2, 6.9–6.11a), a `done` bubble leaving when he returns to the terminal, and the port count
+of row 6.11b, which cannot be read while another Walder leaks beside it. The installed 0.4.0 keeps leaking until a release
+with this fix is installed; none has been cut. `get-windows` is still a dependency, packaged and
+asar-unpacked, though nothing loads it; `npm run probe:fullscreen` still starts it and still leaks two ports a
+second. Not checked on an Intel Mac or on macOS before 27. Evidence: `~/Walder-qa/2026-11-29-ws-port-leak/`.

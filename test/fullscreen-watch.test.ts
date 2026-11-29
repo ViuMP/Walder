@@ -44,18 +44,22 @@ const {
   BACKOFF_AFTER_FAILURES,
   BACKOFF_POLL_MS,
   HELPER_MAX_AGE_MS,
+  MAC_HELPER_RESPAWN_MS,
   NoActiveWindowError,
   POLL_MS,
+  ProbeAliveError,
   UNKNOWN_HOLD_MS,
   WARN_AFTER_FAILURES,
   createFullscreenWatch,
+  createHelperProbe,
   createWinProbe,
   frontmostWindows,
+  parseMacLine,
   parseWinLine,
   winSampleToDip,
   winPowerShellPath
 } = await import('../src/main/fullscreen-watch');
-const { SHELL_HOLD_MAX_MS } = await import('../src/core/fullscreen');
+const { DEBOUNCE_POLLS, SHELL_HOLD_MAX_MS } = await import('../src/core/fullscreen');
 const { winPowerShellPath: providerPowerShellPath } = await import('../src/providers/win-powershell');
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -1552,5 +1556,313 @@ describe('parseWinLine and winSampleToDip with both fields (audit M3 x M5)', () 
     expect(
       parseWinLine('{"pid":0,"name":"","rect":{"l":0,"t":0,"r":0,"b":0},"monitor":{"l":0,"t":0,"r":0,"b":0}}')
     ).toBeNull();
+  });
+});
+
+/** One window in the macOS helper's shape. */
+function macWin(
+  bounds: Rect,
+  owner: { name: string; processId: number; path: string }
+): { bounds: Rect; owner: typeof owner } {
+  return { bounds, owner };
+}
+
+describe('parseMacLine', () => {
+  const OVERLAY = macWin({ x: 0, y: 0, width: 200, height: 200 }, { name: 'Walder', processId: 1, path: '/W.app' });
+  const VLC = { name: 'VLC', processId: 4712, path: '/Applications/VLC.app' };
+  const MAIN = macWin(DISPLAY, VLC);
+  const SIDE = macWin({ x: 10, y: 10, width: 300, height: 300 }, VLC);
+
+  it('gives frontmostWindows the frontmost app’s windows, and not the overlay', () => {
+    const line = JSON.stringify({ active: MAIN, open: [OVERLAY, MAIN, SIDE] });
+    const sample = parseMacLine(line);
+    const windows = frontmostWindows(sample.active, sample.open);
+    expect(windows).toHaveLength(2);
+    expect(windows.map((w) => w.bounds)).toEqual([MAIN.bounds, SIDE.bounds]);
+    expect(windows.every((w) => w.ownerProcessId === 4712)).toBe(true);
+  });
+
+  it('reads "active": null with windows listed as an alive probe with no window in front', () => {
+    const sample = parseMacLine(JSON.stringify({ active: null, open: [OVERLAY] }));
+    let thrown: unknown;
+    try {
+      frontmostWindows(sample.active, sample.open);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(NoActiveWindowError);
+    expect(thrown).toBeInstanceOf(ProbeAliveError);
+  });
+
+  it.each([
+    ['nothing in front', '{"active":null,"open":[]}'],
+    ['the helper’s {} for a sample that threw', '{}'],
+    ['a truncated line', '{"active":{"bounds":{"x":0,"y"'],
+    ['garbage', 'osascript: not JSON'],
+    ['null', 'null'],
+    ['an array', '[]'],
+    ['an empty string', '']
+  ])('reads %s as a counted failure, never as an empty list', (_label, line) => {
+    let sample: ReturnType<typeof parseMacLine> | undefined;
+    expect(() => {
+      sample = parseMacLine(line);
+    }).not.toThrow();
+    let thrown: unknown;
+    try {
+      frontmostWindows(sample?.active, sample?.open);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).not.toBeInstanceOf(ProbeAliveError);
+  });
+});
+
+describe('createHelperProbe: replacing a dead or silent helper', () => {
+  const RESPAWN = 60_000;
+
+  function rig(respawnAfterMs: number | undefined): {
+    probe: ReturnType<typeof createHelperProbe<string>>;
+    fakes: ReturnType<typeof fakeChild>[];
+    spawns: () => number;
+    at: (t: number) => void;
+  } {
+    let clock = 0;
+    const fakes: ReturnType<typeof fakeChild>[] = [];
+    const probe = createHelperProbe<string>({
+      spawn: () => {
+        const fake = fakeChild();
+        fakes.push(fake);
+        return fake.child;
+      },
+      parse: (line) => line,
+      now: () => clock,
+      ...(respawnAfterMs === undefined ? {} : { respawnAfterMs })
+    });
+    return { probe, fakes, spawns: () => fakes.length, at: (t) => {
+        clock = t;
+      }
+    };
+  }
+
+  it('never replaces an exited helper without respawnAfterMs', async () => {
+    const r = rig(undefined);
+    await r.probe.probe();
+    r.fakes[0]!.exit(1);
+    for (let t = 1_000; t <= 24 * 3_600_000; t += 600_000) {
+      r.at(t);
+      await expect(r.probe.probe()).rejects.toThrow(/exited/u);
+    }
+    expect(r.spawns()).toBe(1);
+    r.probe.stop();
+  });
+
+  it('replaces an exited helper once respawnAfterMs has passed since it was found dead', async () => {
+    const r = rig(RESPAWN);
+    await r.probe.probe();
+    r.fakes[0]!.exit(1);
+
+    r.at(1_000); // found dead here: the wait starts
+    await expect(r.probe.probe()).rejects.toThrow(/exited/u);
+    r.at(1_000 + RESPAWN - 1);
+    await expect(r.probe.probe()).rejects.toThrow(/exited/u);
+    expect(r.spawns()).toBe(1);
+
+    r.at(1_000 + RESPAWN);
+    expect(await r.probe.probe()).toBeNull();
+    expect(r.spawns()).toBe(2);
+
+    r.fakes[1]!.emit('fresh\n');
+    expect(await r.probe.probe()).toBe('fresh');
+    expect(r.spawns()).toBe(2);
+    r.probe.stop();
+  });
+
+  it('kills a wedged helper and replaces it after the wait', async () => {
+    const r = rig(RESPAWN);
+    await r.probe.probe();
+    r.fakes[0]!.emit('old\n');
+    expect(await r.probe.probe()).toBe('old');
+
+    r.at(HELPER_MAX_AGE_MS + 1);
+    await expect(r.probe.probe()).rejects.toThrow(/wedged/u);
+    expect(r.fakes[0]!.killed()).toBe(0);
+    expect(r.spawns()).toBe(1);
+
+    r.at(HELPER_MAX_AGE_MS + 1 + RESPAWN);
+    expect(await r.probe.probe()).toBeNull();
+    expect(r.fakes[0]!.killed()).toBe(1);
+    expect(r.spawns()).toBe(2);
+    r.probe.stop();
+  });
+
+  it('keeps a helper that was late but wrote a fresh line, and restarts the wait for the next fault', async () => {
+    const r = rig(RESPAWN);
+    await r.probe.probe();
+    r.fakes[0]!.emit('a\n');
+    r.at(10_000);
+    await expect(r.probe.probe()).rejects.toThrow(/wedged/u); // the wait starts
+
+    r.at(11_000);
+    r.fakes[0]!.emit('b\n');
+    expect(await r.probe.probe()).toBe('b'); // late, not dead: the wait is cancelled
+
+    // Past the original deadline the helper goes stale again. Had the first
+    // wait survived, this probe would respawn; it must only start a new wait.
+    r.at(10_000 + RESPAWN + 1);
+    await expect(r.probe.probe()).rejects.toThrow(/wedged/u);
+    expect(r.spawns()).toBe(1);
+    expect(r.fakes[0]!.killed()).toBe(0);
+    r.probe.stop();
+  });
+
+  it('ignores a late line and a late exit from the helper it replaced', async () => {
+    const r = rig(RESPAWN);
+    await r.probe.probe();
+    r.fakes[0]!.exit(1);
+    r.at(1_000);
+    await expect(r.probe.probe()).rejects.toThrow();
+    r.at(1_000 + RESPAWN);
+    await r.probe.probe();
+    expect(r.spawns()).toBe(2);
+
+    r.fakes[1]!.emit('new\n');
+    r.fakes[0]!.emit('stale\n');
+    expect(await r.probe.probe()).toBe('new');
+    r.fakes[0]!.exit(9);
+    r.fakes[0]!.fail('late');
+    expect(await r.probe.probe()).toBe('new');
+    r.probe.stop();
+  });
+
+  it('starts at most 13 helpers in an hour of probes against helpers that die at once', async () => {
+    const r = rig(MAC_HELPER_RESPAWN_MS);
+    for (let t = 0; t <= 3_600_000; t += 10_000) {
+      r.at(t);
+      await r.probe.probe().catch(() => null);
+      r.fakes[r.fakes.length - 1]!.exit(1);
+    }
+    // This bound is the point: every spawned process costs the WindowServer a Mach port.
+    expect(r.spawns()).toBeLessThanOrEqual(13);
+    expect(r.spawns()).toBeGreaterThan(1);
+    r.probe.stop();
+  });
+});
+
+describe('the macOS helper, wired into the watch (2026-11-29 port leak)', () => {
+  const VLC = { name: 'VLC', processId: 4712, path: '/Applications/VLC.app' };
+  const film = (rect: Rect): string =>
+    `${JSON.stringify({ active: macWin(rect, VLC), open: [macWin(rect, VLC)] })}\n`;
+  const FILM = film(DISPLAY);
+  const WINDOWED_FILM = film({ x: 0, y: 25, width: 1440, height: 700 });
+
+  function macWatch(opts: { now?: () => number; enabled?: () => boolean } = {}): {
+    fakes: ReturnType<typeof fakeChild>[];
+    flips: boolean[];
+    fronts: string[];
+    poll: () => Promise<void>;
+    setEnabled: (on: boolean) => void;
+    stop: () => void;
+  } {
+    const fakes: ReturnType<typeof fakeChild>[] = [];
+    const flips: boolean[] = [];
+    const fronts: string[] = [];
+    const watch = createFullscreenWatch({
+      onChange: (fullscreen) => flips.push(fullscreen),
+      onFrontmost: (app) => fronts.push(app),
+      enabled: opts.enabled ?? ((): boolean => true),
+      platform: 'darwin',
+      spawnMacHelper: () => {
+        const fake = fakeChild();
+        fakes.push(fake);
+        return fake.child;
+      },
+      displays: () => [DISPLAY],
+      dogDisplay: () => DISPLAY,
+      self: () => SELF,
+      ...(opts.now === undefined ? {} : { now: opts.now })
+    });
+    return {
+      fakes,
+      flips,
+      fronts,
+      poll: () => watch.pollNow(),
+      setEnabled: (on) => watch.setEnabled(on),
+      stop: () => watch.stop()
+    };
+  }
+
+  it('starts one helper for any number of polls', async () => {
+    // Before 2026-11-29 this path started two processes per poll, and every one
+    // of them left a Mach port behind in the WindowServer.
+    const w = macWatch();
+    for (let i = 0; i < 20; i++) {
+      await w.poll();
+      w.fakes[0]?.emit(i % 2 === 0 ? FILM : WINDOWED_FILM);
+    }
+    expect(w.fakes).toHaveLength(1);
+    w.stop();
+  });
+
+  it('treats the first poll, before any line, as unknown: no change, and a film is still read afterwards', async () => {
+    const w = macWatch();
+    await w.poll();
+    expect(w.flips).toEqual([]);
+    for (let i = 0; i < DEBOUNCE_POLLS; i++) {
+      w.fakes[0]!.emit(FILM);
+      await w.poll();
+    }
+    expect(w.flips).toEqual([true]);
+    w.stop();
+  });
+
+  it.each([
+    ['a garbage line', 'osascript: broken\n'],
+    ['{}', '{}\n'],
+    ['no window in front, others listed', `${JSON.stringify({ active: null, open: [macWin(DISPLAY, VLC)] })}\n`]
+  ])('does not wake a sleeping dog for %s within the hold', async (_label, line) => {
+    let clock = 0;
+    const w = macWatch({ now: () => clock });
+    await w.poll();
+    for (let i = 0; i < DEBOUNCE_POLLS; i++) {
+      w.fakes[0]!.emit(FILM);
+      await w.poll();
+    }
+    expect(w.flips).toEqual([true]);
+
+    clock = UNKNOWN_HOLD_MS - 1_000;
+    for (let i = 0; i < 3; i++) {
+      w.fakes[0]!.emit(line);
+      await w.poll();
+    }
+    expect(w.flips).toEqual([true]);
+    w.stop();
+  });
+
+  it('reports the frontmost app’s bundle path', async () => {
+    const w = macWatch();
+    await w.poll();
+    w.fakes[0]!.emit(WINDOWED_FILM);
+    await w.poll();
+    expect(w.fronts).toEqual(['/Applications/VLC.app']);
+    w.stop();
+  });
+
+  it('stop() kills the helper', async () => {
+    const w = macWatch();
+    await w.poll();
+    expect(w.fakes[0]!.killed()).toBe(0);
+    w.stop();
+    expect(w.fakes[0]!.killed()).toBe(1);
+  });
+
+  it('switching the tray off kills the helper too', async () => {
+    let on = true;
+    const w = macWatch({ enabled: () => on });
+    await w.poll();
+    on = false;
+    w.setEnabled(false);
+    expect(w.fakes[0]!.killed()).toBe(1);
+    w.stop();
   });
 });
