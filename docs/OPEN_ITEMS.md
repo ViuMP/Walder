@@ -6,7 +6,7 @@ names where the evidence is. History lives elsewhere: the dated overview this li
 is [`handoffs/OVERVIEW_2026-11-18.md`](handoffs/OVERVIEW_2026-11-18.md), and the finished 0.2.6
 roadmap is [`CODENOTCH_GAP_ANALYSIS.md`](CODENOTCH_GAP_ANALYSIS.md).
 
-Last updated 2026-11-29 (Walder 0.4.0, released 2026-11-21: PRs #36–#41; 0.4.1 prepared on `release-0.4.1`: the WindowServer port-leak fix and the removal of `get-windows`, not yet published). Evidence paths are from the repo root.
+Last updated 2026-11-29 (Walder 0.4.1, released 2026-11-29: PR #43, the WindowServer port-leak fix and the removal of `get-windows`). Evidence paths are from the repo root.
 
 ## Needs an on-screen check: Mac
 
@@ -82,7 +82,6 @@ the menu, out-of-date hook commands, the Windows hook dialog parent, Claude rene
 sessions, one Retry-After rule (P4), the discovery helper (P8), the electron-builder advisories, the
 picomatch exclusion, `dist:win`/`dist:mac` output override, the doubled Launch at login line.
 
-- **WindowServer port leak: the fix is in 0.4.1, prepared on `release-0.4.1` and not yet published (2026-11-29).** Walder 0.4.0, as installed, starts two `get-windows` processes every 2 s and kept leaking until the kernel killed the WindowServer and logged Victor out (2026-11-22 21:54, 2026-11-29 13:32; 305,834 ports at about 57 a minute is about 90 waking hours). Until 0.4.1 is installed, quit Walder when it is not needed or log out every 3 days. Remove this line once 0.4.1 is published. `~/Walder-qa/2026-11-29-ws-port-leak/NOTES.md`
 - Which macOS versions leak the WindowServer port is not known: only 27.2.1 was measured. Whether Apple fixes it does not change the design: nothing on the fullscreen path may start a process per poll. The new helper is also not checked on an Intel Mac or on macOS before 27 (`osascript` JXA exists there, but the script was only run on 27.2.1 arm64). Behaviour to watch: a reading is up to 1 s old, the first poll after launch is "unknown", and a dead or silent helper is replaced only after 5 minutes (12 an hour at worst), the watch "unknown" until then. `src/main/fullscreen-watch.ts` ▸ `MAC_SAMPLE_MS`, `MAC_HELPER_RESPAWN_MS`
 - `dist:mac:signed` and `dist:all` have the same output-override fault `dist:mac` had (arguments land on `ditto`; the post-hook reads `release/`). Fix when a signed build is first attempted. `package.json`
 - A Codex automatic approval review fires `PermissionRequest` exactly like a human prompt, so Walder may show "Codex waiting" while the review runs (the 3 s grace hides short ones). Needs two verbose-log runs, review on and off. `src/main/hook-server.ts`; QA 7.18b
