@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { asarEntries, checkAsar, findAsars, platformOf, runtimeClosure,
-  asarPackageVersion, runCheck
+  asarPackageVersion, packedWithGetWindows, runCheck
 } from '../scripts/check-asar';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,7 +40,10 @@ const NODE_MODULES = join(root, 'node_modules');
 function writeAsar(
   paths: readonly string[],
   unpacked: readonly string[] = [],
-  contents: Readonly<Record<string, string>> = {}
+  contents: Readonly<Record<string, string>> = {},
+  /** Files written next to the archive: by default the Windows fullscreen helper. */
+  beside: readonly string[] = ['fullscreen-win.ps1'],
+  resources: readonly string[] = []
 ): string {
   interface Node {
     files: Record<string, Node | { size: number; offset: string; unpacked?: boolean }>;
@@ -81,7 +84,12 @@ function writeAsar(
   prefix.writeUInt32LE(json.length + padding + 4, 8);
   prefix.writeUInt32LE(json.length, 12);
 
-  const file = join(mkdtempSync(join(tmpdir(), 'walder-asar-')), 'app.asar');
+  // `resources` is the directory the archive sits in; a temp path has no
+  // `.app/Contents/Resources`, so the default reads as a Windows archive.
+  const dir = join(mkdtempSync(join(tmpdir(), 'walder-asar-')), ...resources);
+  mkdirSync(dir, { recursive: true });
+  for (const name of beside) writeFileSync(join(dir, name), '');
+  const file = join(dir, 'app.asar');
   writeFileSync(file, Buffer.concat([prefix, json, Buffer.alloc(padding), ...bodies]));
   return file;
 }
@@ -94,7 +102,6 @@ function goodEntries(): string[] {
     'out/renderer/assets/bark-test.wav',
     'out/preload/index.js',
     'build/trayTemplate.png',
-    'node_modules/get-windows/lib/macos.js',
     ...runtimeClosure(NODE_MODULES, ['electron-store']).map(
       (pkg) => `node_modules/${pkg}/package.json`
     )
@@ -142,13 +149,31 @@ describe('platformOf', () => {
 
 describe('checkAsar', () => {
   it('passes an archive with only the packaged product in it', () => {
-    const file = writeAsar(goodEntries());
-    // Named `mac` by default (no `.app/Contents/Resources` in a temp path is
-    // read as Windows), so drop get-windows for this one.
-    const report = checkAsar(file, NODE_MODULES);
+    const report = checkAsar(writeAsar(goodEntries()), NODE_MODULES);
     expect(report.platform).toBe('win');
+    expect(report.problems).toEqual([]);
+  });
+
+  it('passes a mac archive with its fullscreen helper beside it', () => {
+    const file = writeAsar(goodEntries(), [], {}, ['fullscreen-mac.jxa'], ['Walder.app', 'Contents', 'Resources']);
+    const report = checkAsar(file, NODE_MODULES);
+    expect(report.platform).toBe('mac');
+    expect(report.problems).toEqual([]);
+  });
+
+  // The helper is an extraResource, so it is beside the archive and no rule
+  // about the archive's contents can see it go missing. Without it the watch
+  // never arms: this is the guard `get-windows` on mac had until 2026-11-29.
+  it.each([
+    ['win', 'fullscreen-win.ps1', [] as string[]],
+    ['mac', 'fullscreen-mac.jxa', ['Walder.app', 'Contents', 'Resources']]
+  ])('rejects a %s archive without %s beside it', (platform, helper, resources) => {
+    // The other platform's script does not count.
+    const other = helper === 'fullscreen-win.ps1' ? 'fullscreen-mac.jxa' : 'fullscreen-win.ps1';
+    const report = checkAsar(writeAsar(goodEntries(), [], {}, [other], resources), NODE_MODULES);
+    expect(report.platform).toBe(platform);
     expect(report.problems).toEqual([
-      'ships node_modules/get-windows, whose addon has no Windows build here'
+      `missing ${helper} beside app.asar — the fullscreen watch cannot start its helper`
     ]);
   });
 
@@ -177,7 +202,7 @@ describe('checkAsar', () => {
     for (const entry of [
       'node_modules/@mapbox/node-pre-gyp/lib/main.js',
       'node_modules/node-gyp/bin/node-gyp.js',
-      'node_modules/get-windows/node_modules/node-gyp/bin/node-gyp.js',
+      'node_modules/some-addon/node_modules/node-gyp/bin/node-gyp.js',
       'node_modules/node-addon-api/napi.h'
     ]) {
       const report = checkAsar(writeAsar([...goodEntries(), entry]), NODE_MODULES);
@@ -258,7 +283,24 @@ describe('the check:asar CLI', () => {
       writeAsar(goodEntries(), [], { 'package.json': JSON.stringify({ version }) }),
       join(resources, 'app.asar')
     );
+    // Without the helper beside it the archive is checked and fails.
+    expect(runCheck(out)).toBe(1);
+    writeFileSync(join(resources, 'fullscreen-mac.jxa'), '');
     expect(runCheck(out)).toBe(0);
+
+    // An unpack of the same version packed before 2026-11-29 (it still ships
+    // `get-windows` and has no helper) is skipped, not failed: with it beside a
+    // good archive the run passes, and on its own there is nothing to check.
+    const old = join(out, 'mac', 'Walder.app', 'Contents', 'Resources');
+    mkdirSync(old, { recursive: true });
+    copyFileSync(
+      writeAsar([...goodEntries(), 'node_modules/get-windows/main'], [], {
+        'package.json': JSON.stringify({ version })
+      }),
+      join(old, 'app.asar')
+    );
+    expect(runCheck(out)).toBe(0);
+    expect(runCheck(join(out, 'mac'))).toBe(1);
   });
 });
 
@@ -281,7 +323,10 @@ describe('the archives actually in release/', () => {
   const found = all.filter(
     (path) =>
       asarPackageVersion(path) === current &&
-      asarPackageVersion(path, 'node_modules/electron-store/package.json') === store
+      asarPackageVersion(path, 'node_modules/electron-store/package.json') === store &&
+      // …and after `get-windows` went (2026-11-29): the released 0.4.0 unpacks
+      // are this version and predate the helper-beside-the-archive rule.
+      !packedWithGetWindows(path)
   );
 
   it.runIf(found.length > 0)('every one of them satisfies the packaging contract', () => {

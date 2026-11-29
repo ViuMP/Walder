@@ -18,8 +18,9 @@ Pointers are exact: grep the quoted heading, key or comment lead-in.
 | Forcing minimatch 11 under electron-builder (npm audit, no upstream fix) | `package.json` ▸ `"//minimatch-override"` |
 | `dist:mac` / `dist:win` take an output-directory override and run `check:asar` themselves, not from a `postdist:*` hook | `scripts/dist-mac.ts` and `scripts/dist-win.ts` (header comments) · `package.json` ▸ `"//check-asar"` |
 | Skipping the native rebuild on Windows | `package.json` ▸ `"//win-npmRebuild"` |
-| What may and may not be inside `app.asar` | `package.json` ▸ `"//check-asar"` · `electron-builder.yml` ▸ ``# WHY `node_modules/**/*` IS HERE.`` and ``# WHY THE LIST IS REPEATED UNDER `win`.`` |
-| Why the `files` list is duplicated under `win` | `electron-builder.yml` ▸ ``# WHY THE LIST IS REPEATED UNDER `win`.`` |
+| What may and may not be inside `app.asar` | `package.json` ▸ `"//check-asar"` · `electron-builder.yml` ▸ ``# WHY `node_modules/**/*` IS HERE.`` and ``# ONE LIST, AND NO `files` UNDER A PLATFORM.`` |
+| One `files` list, and why a platform's `files` must never come back (it replaces the list and the Windows installer once shipped the whole repository) | `electron-builder.yml` ▸ ``# ONE LIST, AND NO `files` UNDER A PLATFORM.`` |
+| `get-windows` removed; the production tree has no native module; the fullscreen helpers are scripts shipped as extra resources, and `check:asar` requires each beside its archive (2026-11-29) | `electron-builder.yml` ▸ ``# ONE LIST, AND NO `files` UNDER A PLATFORM.`` · `scripts/check-asar.ts` (header, family 3) · `BUILD_LOG.md` ▸ `## 2026-11-29 — get-windows removed: one file list, nothing unpacked, no native module` |
 | The `install-electron` postinstall, which cannot be removed | `package.json` ▸ `"//postinstall"` |
 | Tray icons, app icons and the sprite sheet are generated, not committed — and the order they run in | `package.json` ▸ `"//gen-tray"`, `"//gen-icons"`, `"//sync-sheet"` |
 | Publishing is a script with `gh`, not electron-builder | `electron-builder.yml` ▸ ``# WHY `publish: null`.`` · `BUILD_LOG.md` ▸ `## 2026-09-09 — stages F–H: hide-when-idle presence, the global shortcut, and the update check` |

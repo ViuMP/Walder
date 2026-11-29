@@ -55,6 +55,7 @@ left" in that report.
   tinyglobby/fdir/picomatch exclusion and its `check:asar` rule are removed and the three ship
   again as ordinary unused transitives. @types/node stays on 24: it type-checks clean on 26.6.6,
   but it follows the Node that Electron 45 ships (24; see `.github/dependabot.yml`).
+  *Note 2026-11-29: `get-windows` was removed, so the get-windows → node-gyp → picomatch chain described in this audit no longer exists in the tree.*
 - **Secrets**: a search of every tracked file for API keys, GitHub tokens, AWS keys, private
   keys and Slack tokens found only a deliberate fake key in `test/fullscreen.test.ts`. No
   `.env`, certificate or key file is tracked, and `.gitignore` excludes `.env*`. Tokens are read

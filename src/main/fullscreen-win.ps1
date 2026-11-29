@@ -1,14 +1,15 @@
 # Walder — the Windows half of the fullscreen watch.
 #
-# WHY THIS EXISTS. The macOS path asks `get-windows` for the active window, and
-# on macOS that package runs a bundled Swift binary. On Windows it is a compiled
-# N-API addon (`.node`), and a build produced on this Mac ships no Windows
-# binary at all — so the Windows app would either fail to load the module or
-# crash on first use, and the review found exactly that. Rebuilding a native
-# addon per platform means a Windows build machine, node-gyp and a toolchain,
-# for one question: "does the active window cover the display?" PowerShell can
-# answer it with no compilation and no dependency, because it is already on
-# every supported Windows.
+# WHY THIS EXISTS. The first version asked the `get-windows` package for the
+# active window on both platforms. On Windows that package is a compiled N-API
+# addon (`.node`), and a build produced on a Mac ships no Windows binary at
+# all — so the Windows app would either fail to load the module or crash on
+# first use, and the review found exactly that. Rebuilding a native addon per
+# platform means a Windows build machine, node-gyp and a toolchain, for one
+# question: "does the active window cover the display?" PowerShell can answer
+# it with no compilation and no dependency, because it is already on every
+# supported Windows. (Since 2026-11-29 the macOS half is a script too,
+# `fullscreen-mac.jxa`, and the package is gone.)
 #
 # HOW IT IS SHAPED. This is a long-running helper, not a one-shot: `Add-Type`
 # compiles the P/Invoke class on first use and that costs a few hundred

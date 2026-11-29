@@ -66,7 +66,7 @@ export interface ActiveWindowInfo {
    * Nothing in this module reads it, deliberately: the fullscreen decision is
    * geometry and identity, and an application's path says nothing about
    * whether a window covers a screen. It rides along because the macOS probe
-   * already has it in hand (`get-windows` reports `owner.path`) and the
+   * already has it in hand (its helper reports `owner.path`) and the
    * frontmost watch is the only thing polling the OS often enough to answer
    * "which app is he looking at now" for free — see `onFrontmost` in
    * `main/fullscreen-watch.ts`. macOS only; the Windows helper has no path.

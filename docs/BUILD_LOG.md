@@ -1504,6 +1504,49 @@ thirty-failures warning every five minutes. The suite is 3823 green.
 **Not done or not checked.** Not watched on screen (the above is from the log): sleep over a fullscreen video
 and wake (QA 6.1, 6.2, 6.9–6.11a), a `done` bubble leaving when he returns to the terminal, and the port count
 of row 6.11b, which cannot be read while another Walder leaks beside it. The installed 0.4.0 keeps leaking until a release
-with this fix is installed; none has been cut. `get-windows` is still a dependency, packaged and
-asar-unpacked, though nothing loads it; `npm run probe:fullscreen` still starts it and still leaks two ports a
-second. Not checked on an Intel Mac or on macOS before 27. Evidence: `~/Walder-qa/2026-11-29-ws-port-leak/`.
+with this fix is installed; none has been cut. Removing `get-windows` and moving
+`npm run probe:fullscreen` to the helper were both done in the next entry. Not checked on an Intel Mac or on macOS before 27. Evidence: `~/Walder-qa/2026-11-29-ws-port-leak/`.
+
+## 2026-11-29 — get-windows removed: one file list, nothing unpacked, no native module
+
+Since the entry above nothing loaded `get-windows`: the mac fullscreen watch reads its own script,
+`src/main/fullscreen-mac.jxa`, and the Windows one reads `fullscreen-win.ps1`. The package was only still
+shipped, and it was the only native module in the app, so it went (`chore/remove-get-windows`, stacked on
+`fix/ws-port-leak`). `package.json` and the lockfile lose it and everything it pulled in; the production
+tree is now electron-store, ajv and env-paths, and `npm audit --omit=dev` reports 0.
+
+What left `electron-builder.yml`, and why each piece was there. `asarUnpack` existed because `get-windows`
+ships a binary that cannot be run from inside the archive. The `files` list repeated under `win` existed
+because a platform's `files` replaces the top-level list rather than extending it, and the Windows copy
+differed in one line, the exclusion of `get-windows`; with nothing to exclude there is ONE list, and the
+comment above it now says why a platform `files` must never come back (the 2026-09 installer that carried
+the whole repository). The three exclusions of its compiler (`@mapbox/**`, `node-gyp`, `node-addon-api`)
+and the nested-`node_modules` exclusion went because nothing in the production tree pulls them in.
+`test/electron-builder-config.test.ts` now asserts one `files:` list, no `asarUnpack`, and that each
+platform ships its helper as an extraResource.
+
+`check:asar` lost its "get-windows present on mac, absent on win" rules. In their place is one rule: the
+fullscreen helper script must sit beside `app.asar` (`fullscreen-mac.jxa` on mac, `fullscreen-win.ps1` on
+win). The "no native build tooling in the archive" rule stays, as a guard against the tooling coming back.
+`npm run probe:fullscreen` now starts `fullscreen-mac.jxa` once and reads its lines, so it no longer leaks
+WindowServer ports while it runs. `package.json` `"//win-npmRebuild"` and `"//check-asar"` were reworded;
+`dist:win` keeps `--config.npmRebuild=false`, because a Mac can never rebuild a native module for Windows.
+
+**Built and checked.** `npm run dist:mac` and `npm run dist:win`, both into `~/Walder-qa/2026-11-29-remove-get-windows/dist`, both exit 0 with `check:asar` passing: 431 entries in each of the
+three archives (mac arm64, mac x64, win x64), no `app.asar.unpacked`, `fullscreen-mac.jxa` beside both mac
+archives and `fullscreen-win.ps1` beside the Windows one. Against the installed 0.4.0 archive the new mac one
+only loses packages: `get-windows` and 27 that came with its compiler (`tar`, `undici`, `node-fetch`,
+`picomatch`, `tinyglobby`, `fdir`, `debug`, …); nothing is added. The lockfile diff is removals plus
+`"dev": true` on 16 packages that only the build tools still need; `npm ls --omit=dev` is electron-store, ajv
+and env-paths, and `npm audit --omit=dev` is 0. The arm64 app, launched with its own settings folder, started
+exactly one `osascript` helper and no other child process in 10 s, and the helper was gone when it quit. This
+is also the first packaged run with the two review fixes of the previous entry.
+
+An independent review found one fault, fixed before the commit: the released 0.4.0 mac unpacks still in
+`release/` are this version, contain `get-windows` and have no helper beside them, so the new rule failed
+them, and with them `npm test` and a good `dist:win`. `check:asar` and the suite now skip an archive that
+still ships `get-windows` ("packed before get-windows was removed"), as they skip one of another version.
+The suite is 3826 green.
+
+**Not checked.** The Windows installer is built from the single top-level list now and has not been
+installed or run on a Windows PC since.

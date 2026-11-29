@@ -38,17 +38,20 @@ directories:
 # the robust form: a dependency added later is packaged without anyone having to
 # remember this file.
 #
-# WHY THE LIST IS REPEATED UNDER `win`. A platform section's `files` does not
-# *extend* the top-level list, it REPLACES it. The Windows section used to hold
-# the single line `'!node_modules/get-windows/**/*'`, which electron-builder read
-# as "the whole project directory except get-windows" — so every Windows
-# installer shipped `/src`, `/test`, `/art`, `/design`, `/docs`, `/scripts`, the
-# tsconfigs and the README inside `app.asar`. It is spelled out again down there
-# because YAML can alias a sequence but cannot append to one, and the object form
-# (`from`/`filter`) that would allow it is rejected by electron-builder's schema
-# for a platform section. Two things stop the copies drifting apart:
-# `test/electron-builder-config.test.ts` compares them line for line, and
-# `npm run check:asar` asserts the result on the archive that was actually built.
+# ONE LIST, AND NO `files` UNDER A PLATFORM. A platform section's `files` does
+# not *extend* this list, it REPLACES it. The Windows section once held the
+# single line `'!node_modules/get-windows/**/*'`, which electron-builder read as
+# "the whole project directory except get-windows" — so every Windows installer
+# shipped `/src`, `/test`, `/art`, `/design`, `/docs`, `/scripts`, the tsconfigs
+# and the README inside `app.asar`. Until 2026-11-29 the list was therefore
+# repeated under `win` with that one extra line. `get-windows` is gone (the
+# macOS fullscreen probe is a script now, see `mac` ▸ `extraResources`), and
+# with it the only reason for a second list, for `asarUnpack`, and for excluding
+# its compiler (`@mapbox/node-pre-gyp`, `node-gyp`, `node-addon-api`): nothing
+# in the production tree needs them any more. Two things keep it that way:
+# `test/electron-builder-config.test.ts` fails if a platform section grows a
+# `files` list, and `npm run check:asar` asserts on the archive that was
+# actually built that no working-tree directory and no build tooling is in it.
 files:
   - out/**/*
   - package.json
@@ -58,49 +61,13 @@ files:
   - node_modules/**/*
   - '!node_modules/.cache'
   - '!**/*.map'
-  #
-  # NATIVE-BUILD TOOLING, EXCLUDED. `get-windows` declares `@mapbox/node-pre-gyp`,
-  # `node-gyp` and `node-addon-api` as ordinary dependencies, because that is how
-  # it *compiles* its Windows addon. None of the three is reachable at run time:
-  # the mac path imports `get-windows/lib/macos.js` by absolute path (see the long
-  # note in `src/main/fullscreen-watch.ts`), and that file pulls in nothing but
-  # node built-ins and a sibling Swift binary, while the Windows path uses a
-  # PowerShell script instead. Left in, they were ~10 MB of compiler plumbing in
-  # every installer — and the nested copy sits under `get-windows`, which is
-  # `asarUnpack`ed, so 3.9 MB of it was loose files on disk rather than compressed
-  # archive entries.
-  #
-  # Their ~50 *hoisted* transitives (`tar`, `glob`, `debug`, `inherits`, …) are
-  # deliberately left alone. Excluding them by name would save perhaps 6 MB more
-  # and would silently break the day a real dependency needs one of the same
-  # names, which is a bad trade for a list that has to be duplicated below.
-  #
-  # `tinyglobby`, `fdir` and `picomatch` were the one exception from 2026-11-17
-  # (audit B3), excluded because `npm audit --omit=dev` flagged picomatch under
-  # node-gyp 13. picomatch 4.0.7 cleared the advisory (2026-11-19), so they are
-  # ordinary hoisted transitives again and the rule above applies.
-  #
-  # `npm run check:asar` is what proves the removal is safe rather than trusting
-  # this comment: it walks `electron-store`'s real dependency closure and fails if
-  # any package in it is missing from the archive.
-  - '!node_modules/@mapbox/**/*'
-  - '!node_modules/node-gyp/**/*'
-  - '!node_modules/node-addon-api/**/*'
-  - '!node_modules/get-windows/node_modules/**/*'
 asar: true
-# `get-windows` resolves a sibling helper binary from `import.meta.url`, and a
-# binary cannot be executed from inside an asar archive — so that one package
-# stays unpacked on disk. It is macOS-only now (see the `win` section).
-asarUnpack:
-  - node_modules/get-windows/**/*
 mac:
   category: public.app-category.utilities
   # Two dmgs, Apple Silicon and Intel, rather than one universal app: a
-  # universal build would double every download, and @electron/universal would
-  # have to merge get-windows' per-arch .node addon. Its `main` helper is
-  # already a fat binary, so each dmg runs the fullscreen probe as is. The x64
-  # app unpacks to `release/mac`, not `mac-x64` (electron-builder drops the
-  # suffix for its default arch), which is why the dist scripts clear both.
+  # universal build would double every download. The x64 app unpacks to
+  # `release/mac`, not `mac-x64` (electron-builder drops the suffix for its
+  # default arch), which is why the dist scripts clear both.
   target:
     - target: dmg
       arch:
@@ -145,9 +112,9 @@ mac:
   # The macOS fullscreen probe is `src/main/fullscreen-mac.jxa`, run once by
   # `/usr/bin/osascript` (see `main/fullscreen-watch.ts`) and located through
   # `process.resourcesPath`. Outside the asar because osascript cannot read a
-  # script inside it. Since 2026-11-29 it replaces the `get-windows` binary on
-  # this path; that package is still shipped and unpacked (above) until it is
-  # removed in its own change.
+  # script inside it. Since 2026-11-29 it replaces the `get-windows` package,
+  # which is no longer a dependency. `check:asar` fails a mac archive that does
+  # not have this script beside it.
   extraResources:
     - from: src/main/fullscreen-mac.jxa
       to: fullscreen-mac.jxa
@@ -159,31 +126,11 @@ win:
   # The Windows fullscreen probe is `src/main/fullscreen-win.ps1`, spawned once
   # by `main/fullscreen-watch.ts` and located through `process.resourcesPath`.
   # It is a plain script: nothing to compile, nothing to sign, and no native
-  # addon to build per platform.
+  # addon to build per platform. `check:asar` fails a Windows archive that does
+  # not have this script beside it.
   extraResources:
     - from: src/main/fullscreen-win.ps1
       to: fullscreen-win.ps1
-  # `get-windows` on Windows is a compiled N-API addon, and a build produced on
-  # a Mac ships no Windows binary — packaging it would put a module in the app
-  # that cannot load. It is excluded, and `fullscreen-watch.ts` imports it only
-  # on darwin, so nothing on Windows ever asks for it.
-  #
-  # THE TOP-LEVEL LIST, REPEATED, PLUS THAT ONE EXCLUSION. This does not extend
-  # the list above, it replaces it — see the note there. Keep the two in step;
-  # `test/electron-builder-config.test.ts` fails if they diverge.
-  files:
-    - out/**/*
-    - package.json
-    - build/tray*.png
-    - node_modules/**/*
-    - '!node_modules/.cache'
-    - '!**/*.map'
-    - '!node_modules/@mapbox/**/*'
-    - '!node_modules/node-gyp/**/*'
-    - '!node_modules/node-addon-api/**/*'
-    - '!node_modules/get-windows/node_modules/**/*'
-    # The Windows-only line, and the only difference between the two lists.
-    - '!node_modules/get-windows/**/*'
 
 # An assisted installer, not a one-click one. Every option here is the
 # owner-friendly rather than the silent choice: he should see where the app is
