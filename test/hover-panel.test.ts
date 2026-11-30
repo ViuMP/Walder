@@ -121,6 +121,9 @@ vi.mock('electron', () => {
       host.calls.push(`setOpacity:${value}`);
       host.opacity.push(value);
     }
+    getOpacity(): number {
+      return host.opacity.at(-1) ?? 1;
+    }
     once(event: string, listener: () => void): void {
       if (event === 'ready-to-show') host.readyHandlers.push(listener);
     }
@@ -198,8 +201,22 @@ const {
   HOVER_WATCH_INTERVAL_MS,
   MAX_RENDERER_RELOADS,
   PANEL_INITIAL_HEIGHT,
-  createHoverPanel
+  createHoverPanel: createHoverPanelOn
 } = await import('../src/main/hover-panel');
+type PanelOptions = NonNullable<Parameters<typeof createHoverPanelOn>[0]>;
+
+/**
+ * A panel with the hide/show cycle Windows and Linux use, whatever this host
+ * is: the macOS card is never hidden, only faded, and has its own describe.
+ */
+function createHoverPanel(options: PanelOptions = {}): ReturnType<typeof createHoverPanelOn> {
+  return createHoverPanelOn({ platform: 'linux', ...options });
+}
+
+/** A panel as macOS builds it, whatever this host is. */
+function createMacPanel(options: PanelOptions = {}): ReturnType<typeof createHoverPanelOn> {
+  return createHoverPanelOn({ platform: 'darwin', ...options });
+}
 const { CH } = await import('../src/main/ipc');
 const { cardWidthFor } = await import('../src/core/card-layout');
 
@@ -546,65 +563,6 @@ describe('the stranded card: an enter on an “already visible” window shows i
   });
 });
 
-describe('the collection behaviour is re-asserted on every show', () => {
-  /*
-   * Set once at construction, lost by a window that has been through Space and
-   * display changes — which is why it is said again per show rather than only in
-   * the `once('ready-to-show')` pre-show. macOS-only: `setVisibleOnAllWorkspaces`
-   * does nothing on Windows, and the card already works there.
-   */
-  const isMac = process.platform === 'darwin';
-
-  it('re-asserts the level and the full-screen flag with each showInactive', () => {
-    const panel = createHoverPanel();
-    const atBuild = host.workspaces.length;
-
-    panel.hoverEnter(DOG);
-    vi.advanceTimersByTime(HOVER_SHOW_DELAY_MS);
-    // One pair per show on macOS, none at all elsewhere.
-    expect(host.workspaces.length - atBuild).toBe(isMac ? 1 : 0);
-
-    if (isMac) {
-      expect(host.workspaces.at(-1)).toEqual([
-        true,
-        // `skipTransformProcessType` is not optional here: without it Electron
-        // transforms the process type on every call, which "will hide the window
-        // and dock for a short time" — i.e. hide the very card being shown.
-        { visibleOnFullScreen: true, skipTransformProcessType: true }
-      ]);
-      expect(host.alwaysOnTop.at(-1)).toEqual([true, 'screen-saver']);
-      // The level goes first, so the full-screen flag is the last word: a level
-      // change is the call with a history of dropping it.
-      expect(host.calls.lastIndexOf('setAlwaysOnTop')).toBeLessThan(
-        host.calls.lastIndexOf('setVisibleOnAllWorkspaces')
-      );
-      expect(host.calls.lastIndexOf('setVisibleOnAllWorkspaces')).toBeLessThan(
-        host.calls.lastIndexOf('showInactive')
-      );
-    }
-
-    // Again on the re-show path, which is the one the stranded card takes.
-    panel.hoverEnter({ ...DOG, x: DOG.x + 40 });
-    expect(host.workspaces.length - atBuild).toBe(isMac ? 2 : 0);
-    expect(host.alwaysOnTop.length).toBe(isMac ? 3 : 1);
-    panel.destroy();
-  });
-
-  it('says nothing per show while the cursor merely moves across the dog', () => {
-    // The renderer sends `hover:enter` on every animation frame that moves the
-    // ink. Neither call is documented as a no-op, so they ride on real shows.
-    const panel = createHoverPanel();
-    const atBuild = host.workspaces.length;
-
-    for (const step of [83, 83]) {
-      vi.advanceTimersByTime(step);
-      panel.hoverEnter({ ...DOG, y: DOG.y + 1 });
-    }
-    expect(host.workspaces.length).toBe(atBuild);
-    panel.destroy();
-  });
-});
-
 describe('a dead panel renderer', () => {
   it('reloads the page rather than leaving a blank card', () => {
     /*
@@ -809,9 +767,16 @@ describe('setSessions', () => {
   });
 });
 
-describe.runIf(process.platform === 'darwin')('the macOS full-screen preparation', () => {
+/**
+ * The macOS card is ordered in once and faded, never hidden (owner, 2026-11-28:
+ * over a full-screen app the card was not there at all on some hovers, every
+ * `panel shown` line saying `isVisible: true`). Each hide/show cycle was another
+ * order-in for macOS to put on a Space; the dog's window, never ordered out, was
+ * always there. These pin that the card now lives the same way.
+ */
+describe('the macOS card: ordered in once, then faded', () => {
   it('uses a panel at the dog’s level and joins full-screen workspaces', () => {
-    const panel = createHoverPanel();
+    const panel = createMacPanel();
     const options = host.built[0] as Record<string, unknown>;
 
     expect(options['type']).toBe('panel');
@@ -821,40 +786,109 @@ describe.runIf(process.platform === 'darwin')('the macOS full-screen preparation
     panel.destroy();
   });
 
-  it('pre-shows once, invisibly, before a full-screen Space can become frontmost', () => {
-    const panel = createHoverPanel();
+  it('orders in once, invisibly, at first paint, and puts the dog back on top', () => {
+    const panel = createMacPanel({ afterShow: () => host.calls.push('afterShow') });
     ready();
     ready();
 
     expect(host.calls.slice(host.calls.indexOf('setOpacity:0'))).toEqual([
       'setOpacity:0',
       'showInactive',
-      'hide',
-      'setOpacity:1'
+      'afterShow'
     ]);
     expect(panel.isShowing()).toBe(false);
     panel.destroy();
   });
 
-  it('leaves a card that was hovered up before first paint alone', () => {
-    const panel = createHoverPanel();
+  it('shows and hides by opacity alone: never hidden, never ordered in again', () => {
+    const panel = createMacPanel();
+    ready();
+    host.calls.length = 0;
+
+    for (let i = 0; i < 3; i++) {
+      panel.hoverEnter(DOG);
+      vi.advanceTimersByTime(HOVER_SHOW_DELAY_MS);
+      expect(panel.isShowing()).toBe(true);
+      panel.hoverLeave();
+      expect(panel.isShowing()).toBe(false);
+    }
+
+    expect(host.calls).not.toContain('hide');
+    expect(host.calls).not.toContain('showInactive');
+    expect(host.calls).not.toContain('show');
+    expect(host.calls.filter((c) => c.startsWith('setOpacity'))).toEqual([
+      'setOpacity:1',
+      'setOpacity:0',
+      'setOpacity:1',
+      'setOpacity:0',
+      'setOpacity:1',
+      'setOpacity:0'
+    ]);
+    // Nothing is re-asserted per show: nothing is ordered in again.
+    expect(host.workspaces).toHaveLength(1);
+    expect(host.alwaysOnTop).toHaveLength(1);
+    panel.destroy();
+  });
+
+  it('places before it fades in, so the card never appears where it last was', () => {
+    const panel = createMacPanel();
+    ready();
+    host.calls.length = 0;
+    panel.hoverEnter(DOG);
+    vi.advanceTimersByTime(HOVER_SHOW_DELAY_MS);
+
+    expect(host.calls.indexOf('setBounds')).toBeLessThan(host.calls.indexOf('setOpacity:1'));
+    panel.destroy();
+  });
+
+  it('orders in on a hover that beats the first paint, and not again at the paint', () => {
+    const panel = createMacPanel();
     panel.hoverEnter(DOG);
     vi.advanceTimersByTime(HOVER_SHOW_DELAY_MS);
     ready();
 
-    expect(host.calls).not.toContain('setOpacity:0');
+    expect(host.calls.filter((c) => c === 'showInactive')).toHaveLength(1);
+    expect(host.calls.at(-1)).toBe('setOpacity:1');
     expect(panel.isShowing()).toBe(true);
     panel.destroy();
   });
 
-  it('still shows normally after the invisible pre-show', () => {
-    const panel = createHoverPanel();
+  it('follows the dog while up without re-ordering or re-fading', () => {
+    const panel = createMacPanel({ afterShow: () => host.calls.push('afterShow') });
     ready();
     panel.hoverEnter(DOG);
     vi.advanceTimersByTime(HOVER_SHOW_DELAY_MS);
+    host.calls.length = 0;
 
-    expect(host.calls.filter((call) => call === 'showInactive')).toHaveLength(2);
+    panel.hoverEnter({ ...DOG, x: DOG.x + 40 });
+    expect(host.calls).toEqual(['setBounds']);
+    panel.destroy();
+  });
+
+  it('answers isShowing from its own flag, not isVisible()', () => {
+    const panel = createMacPanel();
+    ready();
+    host.lieVisible = true;
+    expect(panel.isShowing()).toBe(false);
+    panel.hoverEnter(DOG);
+    // Not "already up": the delay still applies.
+    expect(host.calls).not.toContain('setOpacity:1');
+    vi.advanceTimersByTime(HOVER_SHOW_DELAY_MS);
     expect(panel.isShowing()).toBe(true);
+    panel.destroy();
+  });
+
+  it('keeps the tray-menu suppression: faded while the menu is open, back on release', () => {
+    const panel = createMacPanel();
+    ready();
+    panel.hoverEnter(DOG);
+    vi.advanceTimersByTime(HOVER_SHOW_DELAY_MS);
+    panel.suppress(true);
+    expect(panel.isShowing()).toBe(false);
+    panel.suppress(false);
+    vi.advanceTimersByTime(HOVER_SHOW_DELAY_MS);
+    expect(panel.isShowing()).toBe(true);
+    expect(host.calls).not.toContain('hide');
     panel.destroy();
   });
 });
