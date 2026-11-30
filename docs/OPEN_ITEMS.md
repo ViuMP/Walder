@@ -132,6 +132,9 @@ bubble fixed. Settled 2026-11-20: the gap under the menu bar and the dachshund's
 
 - **Trash:** the old QA runs and installers were moved to the macOS Trash on 2026-11-18; the space comes back when it is emptied.
 
+- **Flaky test (found 2026-11-30, not fixed):** one `npm test` run on the weekly maintenance exit code failed once after the dev bumps, then passed four times in a row with no change; the failing test was not captured. If it recurs, run `npm test` with the reporter output kept.
+- **Not bumped (weekly maintenance 2026-11-30):** Electron 45.3.4 → 45.5.0 and `@types/node` 24 → 26 (major) are left for Victor.
+
 ## Parked
 
 - **Apple signing: not in the budget (2026-11-18).** No certificate means Mac users still need "Open Anyway"; auto-update and Electron fuses wait on the first signed build. `docs/signing.md`; `package.json` (`//signed-path`)
