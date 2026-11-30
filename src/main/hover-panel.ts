@@ -41,20 +41,24 @@
  *    whether we believe a full-screen app is up;
  *  - hiding and the already-visible re-show path say so too.
  *
- * **The stranded card, and the recovery that now exists.** That logging found
- * the fault it was added for: a log full of "panel re-placed (already visible)"
- * while the owner saw no card is a window ordered in on the *wrong Space*.
- * `isVisible()` is true for it, so the old early return re-placed it forever and
- * never ordered it in again. Two things fix that, and both are in this file now:
- *  - `hoverEnter` on an "already visible" window places *and* shows. A
- *    `showInactive()` on a window macOS already considers visible is what
- *    re-orders it onto the current Space — the one call the early return was
- *    skipping.
- *  - `showCard` re-asserts the two collection-behaviour flags on every show, so
- *    a window whose behaviour was lost (a Space change, a display change, a
- *    process-type transform) recovers at the next hover instead of at the next
- *    launch. The launch-time pre-show is still `once`; it no longer has to be
- *    the only thing that establishes this.
+ * **On macOS the card is never hidden: it is ordered in once and faded.**
+ * (2026-11-28, owner: over a full-screen app the card was "slet ikke der" — not
+ * there at all — on some hovers, on Electron 45.3.4, while every `panel shown`
+ * line said `isVisible: true` with sane bounds: a card ordered in on the wrong
+ * Space.) The September answers all kept the hide-and-show cycle — a pre-show
+ * at first paint, `showInactive()` again on an "already visible" window, and
+ * the level and full-screen flags re-asserted before every show — and each
+ * `hide()` → `showInactive()` is another order-out/order-in for macOS to
+ * assign to a Space. The dog's own window, built with the same flags, is
+ * ordered in once at launch and never out, and it has always been there over
+ * full-screen apps. So the card now lives the same way on macOS: ordered in
+ * invisibly at its first paint (or at the first hover, if that comes sooner),
+ * then shown and hidden with `setOpacity` alone. Nothing is re-asserted per
+ * show, because nothing is ordered in again. It stays click-through
+ * (`setIgnoreMouseEvents(true)`) while invisible, so the transparent window
+ * left beside the dog takes no clicks. `isVisible()` is true throughout, so on
+ * macOS "is the card up" is this file's own `shown`. Windows and Linux keep
+ * the hide/show cycle, which works there.
  */
 import { BrowserWindow, screen } from 'electron';
 import {
@@ -111,17 +115,11 @@ export const HOVER_WATCH_INTERVAL_MS = 200;
  */
 export const MAX_RENDERER_RELOADS = 3;
 
-/**
- * macOS assigns a new window's Space on its first order-in. The hover panel is
- * pre-shown invisibly while the desktop Space is frontmost, so its later hover
- * card remains available over Safari's full-screen Space.
- *
- * The sequence is macOS-only. The owner verified it on 2026-09-11; Windows and
- * Linux already show the card in full-screen apps.
- */
 /* ------------------------------------------------------------------- the panel */
 
 export interface HoverPanelOptions {
+  /** The platform the window behaves for; `process.platform` unless a test says otherwise. */
+  readonly platform?: NodeJS.Platform;
   /** Which card layout the renderer will draw, and therefore how wide the window is. */
   readonly cardSize?: CardSize;
   /** The stored line layout: an advanced one is always drawn Large, so it sets the width too. */
@@ -204,7 +202,8 @@ export interface HoverPanel {
 }
 
 export function createHoverPanel(options: HoverPanelOptions = {}): HoverPanel {
-  const isMac = process.platform === 'darwin';
+  const platform = options.platform ?? process.platform;
+  const isMac = platform === 'darwin';
 
   let cardSize: CardSize = options.cardSize ?? DEFAULT_CARD_SIZE;
   let advanced = options.cardLayout?.advanced ?? false;
@@ -262,7 +261,7 @@ export function createHoverPanel(options: HoverPanelOptions = {}): HoverPanel {
 
   win.setAlwaysOnTop(true, 'screen-saver');
   if (isMac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  if (process.platform === 'win32') win.setSkipTaskbar(true);
+  if (platform === 'win32') win.setSkipTaskbar(true);
   // No `{forward: true}`: unlike the overlay, this window never needs to hear
   // about mouse moves — the overlay is what decides when it should be visible.
   win.setIgnoreMouseEvents(true);
@@ -316,6 +315,15 @@ export function createHoverPanel(options: HoverPanelOptions = {}): HoverPanel {
   let suppressed = false;
   /** The hover held while suppressed, replayed on release. */
   let held: Rect | null = null;
+  /** macOS only: the card is up (opaque). `isVisible()` cannot say: the window is ordered in throughout. */
+  let shown = false;
+  /** macOS only: the one order-in has happened (see the file header). */
+  let orderedIn = false;
+
+  /** Is the card up? Our own flag on macOS, the window's word elsewhere. */
+  function cardUp(): boolean {
+    return isMac ? shown : win.isVisible();
+  }
 
   function clearTimer(): void {
     if (showTimer === null) return;
@@ -394,6 +402,7 @@ export function createHoverPanel(options: HoverPanelOptions = {}): HoverPanel {
     const point = { x: at.x, y: at.y };
     vlog('panel shown', {
       isVisible: win.isVisible(),
+      opacity: win.getOpacity(),
       bounds: win.getBounds(),
       display: screen.getDisplayNearestPoint(point).bounds,
       cursor: screen.getCursorScreenPoint(),
@@ -402,64 +411,46 @@ export function createHoverPanel(options: HoverPanelOptions = {}): HoverPanel {
   }
 
   /**
+   * macOS: the one order-in, invisible. `showInactive`, never `show`: this
+   * window must not take focus.
+   */
+  function orderIn(): void {
+    if (orderedIn) return;
+    orderedIn = true;
+    win.setOpacity(0);
+    win.showInactive();
+    vlog('panel ordered in, invisible, for every Space');
+  }
+
+  /**
    * Show the card, having already placed it.
    *
-   * `showInactive`, never `show`: this window must not take focus.
-   *
-   * The two macOS calls before it re-assert what was set once at construction.
-   * They are here, per show, because the failure they answer is exactly "the
-   * window kept its bounds but lost the behaviour that puts it over a
-   * full-screen Space", which no app-side state can observe.
-   *
-   * Verified against the Electron 44 BrowserWindow docs
-   * (https://www.electronjs.org/docs/latest/api/browser-window):
-   *  - The docs do **not** say either call is a no-op when the value is already
-   *    set, so this deliberately runs only on a real show, not on every
-   *    `hover:enter` (the renderer sends one per animation frame).
-   *  - `setVisibleOnAllWorkspaces` documents a side effect that would break this
-   *    outright: it "will by default transform the process type between
-   *    UIElementApplication and ForegroundApplication … this will hide the
-   *    window and dock for a short time every time it is called", with
-   *    `skipTransformProcessType: true` as the documented bypass "if your window
-   *    is already of type UIElementApplication". Walder is: `LSUIElement: true`
-   *    in `electron-builder.yml` plus `app.dock.hide()`. So the flag is passed —
-   *    without it, every hover would briefly hide the very card it is showing.
-   *  - `setAlwaysOnTop` goes **first**. The docs pin the level to the flag ("the
-   *    level is reset to normal when the flag is false") and say nothing about
-   *    preserving the workspace collection behaviour across a level change, so
-   *    the fullscreen-auxiliary assertion is made last and cannot be clobbered
-   *    by the level call. The reverse order is the one with a known Electron
-   *    history of dropping `visibleOnFullScreen`.
+   * macOS: opacity only (the file header says why). Elsewhere `showInactive`,
+   * never `show`: this window must not take focus.
    */
   function showCard(at: Rect): void {
     if (isMac) {
-      win.setAlwaysOnTop(true, 'screen-saver');
-      win.setVisibleOnAllWorkspaces(true, {
-        visibleOnFullScreen: true,
-        skipTransformProcessType: true
-      });
+      orderIn();
+      win.setOpacity(1);
+      shown = true;
+    } else {
+      win.showInactive();
     }
-    win.showInactive();
     options.afterShow?.();
     logShown(at);
   }
 
   /*
-   * Wait for the page's first paint: ordering in immediately can flash a white
-   * rectangle. Opacity returns only after the hide, so the first real hover is
-   * visible rather than silently inheriting the pre-show's transparent state.
+   * macOS: order in at the page's first paint (ordering in before it can flash
+   * a white rectangle), while the desktop is most likely in front. A hover that
+   * came first has already done it.
    */
   if (isMac) {
     win.once('ready-to-show', () => {
-      if (win.isDestroyed()) return;
-      // First paint can land after a fast hover has already shown the card;
-      // hiding it then would erase a card the user is looking at.
-      if (win.isVisible()) return;
-      win.setOpacity(0);
-      win.showInactive();
-      win.hide();
-      win.setOpacity(1);
-      vlog('panel pre-shown off-Space');
+      if (win.isDestroyed() || orderedIn) return;
+      orderIn();
+      // Ordered in at the dog's level, so above him: put him back on top, as after every show.
+      options.afterShow?.();
     });
   }
 
@@ -476,20 +467,17 @@ export function createHoverPanel(options: HoverPanelOptions = {}): HoverPanel {
       // Idempotent: the renderer sends an enter per rect change, and one watch
       // per wanted card is the rule.
       startWatch();
-      if (win.isVisible()) {
+      if (cardUp()) {
         /*
-         * Already up: follow the dog rather than waiting out the delay again —
-         * and show it again anyway.
+         * Already up: follow the dog rather than waiting out the delay again.
+         * On macOS that is all (the card is never re-ordered there).
          *
-         * The second half is the fix for the stranded card (see the file
-         * header). `isVisible()` is true for a window ordered in on *another*
-         * Space, so "already up" can mean "on screen, following the dog" or
-         * "invisible on the Space the owner left an hour ago", and nothing here
-         * can tell the two apart. `showInactive()` re-orders the window into the
-         * current Space, and on a card that really is up it is a no-op the owner
-         * cannot see — so it is run for both readings rather than guessed at.
+         * Elsewhere it is shown again too: the stranded-card fix from before
+         * the macOS card stopped hiding, kept because it costs nothing where
+         * the card is really up.
          */
         place(spriteRectScreen);
+        if (isMac) return;
         // Said before the show, so the log reads in the order it happened: this
         // line, then `showCard`'s own "panel shown" with the window server's
         // answer.
@@ -535,9 +523,14 @@ export function createHoverPanel(options: HoverPanelOptions = {}): HoverPanel {
        * Space. Both readings are wrong for this decision, and the wrong one
        * leaves a card on screen with the cursor nowhere near the dog. `hide()`
        * on an already-hidden window is a no-op, so there is nothing to save by
-       * guarding it.
+       * guarding it. On macOS the card is faded, not hidden (the file header).
        */
-      win.hide();
+      if (isMac) {
+        win.setOpacity(0);
+        shown = false;
+      } else {
+        win.hide();
+      }
       vlog('panel hidden');
     },
 
@@ -637,7 +630,7 @@ export function createHoverPanel(options: HoverPanelOptions = {}): HoverPanel {
     send: sendTo,
 
     isShowing(): boolean {
-      return !win.isDestroyed() && win.isVisible();
+      return !win.isDestroyed() && cardUp();
     },
 
     destroy(): void {

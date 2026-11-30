@@ -6,7 +6,7 @@ names where the evidence is. History lives elsewhere: the dated overview this li
 is [`handoffs/OVERVIEW_2026-11-18.md`](handoffs/OVERVIEW_2026-11-18.md), and the finished 0.2.6
 roadmap is [`CODENOTCH_GAP_ANALYSIS.md`](CODENOTCH_GAP_ANALYSIS.md).
 
-Last updated 2026-11-29 (Walder 0.4.0, released 2026-11-21: PRs #36–#41; 0.4.1 prepared on `release-0.4.1`: the WindowServer port-leak fix and the removal of `get-windows`, not yet published). Evidence paths are from the repo root.
+Last updated 2026-11-30 (Walder 0.4.0, released 2026-11-21: PRs #36–#41; 0.4.1 prepared on `release-0.4.1`: the WindowServer port-leak fix and the removal of `get-windows`, not yet published; the full-screen card fix on `fix/fullscreen-card-mac`). Evidence paths are from the repo root.
 
 ## Needs an on-screen check: Mac
 
@@ -15,6 +15,8 @@ size rows (3.3–3.3c), 3.17, 4.23a, 7.9b, 2.2, 3.16, 6.3/6.12, 9.12, 10.1–10.
 passed there, and the pet-focus fault was fixed (`src/main/focus-return.ts`).
 
 Waiting for Victor (later, 2026-11-19), about 10 minutes at the Mac; the session does the rest:
+
+- **The card over a full-screen app** (2026-11-28, branch `fix/fullscreen-card-mac`): on 0.4.0 the card was not there at all on some hovers over a full-screen app, while the log said it was shown. The fix (ordered in once, then faded) passed QA 6.12b on 2026-11-28 (Victor: every time). **Seen again 2026-11-30 on the installed 0.4.1, which does not contain this fix (branch rebased onto 0.4.1 the same day)** (its bundle still has the September pre-show; the log shows `panel hidden`, no `ordered in`): the card works at first over full-screen, then stops, while the desktop Space keeps working. The branch is based on 0.4.0, behind `main` (0.4.1); the hover-panel file is identical on both, so a rebase is trivial. Left: 6.12e, an hour or more of uptime with Space switches in between, then the merge. `docs/DECISIONS.md` ▸ the row after the September full-screen fix · `~/Library/Logs/Walder/walder.log` 2026-11-27 19:56–20:01Z
 
 - **Sign-ins**: QA 4.2 passed on Victor's MacBook Pro 2026-11-20 (ChatGPT login window stays open, then reads chatgpt.com). Left: Cursor and Copilot sign-ins; and a Claude renewal reaching `renewed`, which needs the standalone CLI signed in (`claude /login`; on the MacBook it is signed out, and Developer ▸ Renew correctly said there is no login to renew). `src/main/claude-renew.ts`
 - **Light wallpaper** for a minute: the light half of row 3.2. `docs/QA-CHECKLIST.md` 3.2

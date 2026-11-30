@@ -243,20 +243,23 @@ him the whole time.
 
 ### 6.12 — the hover card over a real full-screen page (needs the owner, macOS)
 
-The card is pre-shown invisibly at launch on macOS, before Safari creates its
-full-screen Space. Victor verified this behavior on 2026-09-11. Recheck it on
-a future macOS or Electron upgrade with `WALDER_LOG=1 npm run dev`.
+On macOS the card is ordered in once, invisibly, at launch and then only faded
+in and out (`setOpacity`), never hidden — the way the dog's own window lives
+(2026-11-28: on Electron 45.3.4 the card was not there at all over a full-screen
+app on some hovers while the log said it was shown). Recheck it on a future macOS
+or Electron upgrade with `WALDER_LOG=1 npm run dev`; 6.12b passed on the fix on
+2026-11-28; 6.12e is still due.
 
 | # | ⚠ | Check | Mac | Windows | Result |
 | --- | --- | --- | --- | --- | --- |
 | 6.12a | | **Developer ▸ Toggle fullscreen mode** (no real Space), then hover the sleeping dog: does the card appear? | ☑ | n/a | pass 2026-10-01 |
-| 6.12b | ⚠ | Put **Safari** into real full screen (green button), move the cursor to where the dog is, and hover him. The card should appear; this passed on 2026-09-11 | ☑ | n/a | pass 2026-10-01 |
+| 6.12b | ⚠ | Put **Safari** into real full screen (green button), move the cursor to where the dog is, and hover him. The card should appear; this passed on 2026-09-11 | ☑ | n/a | pass 2026-10-01; pass 2026-11-28 on `fix/fullscreen-card-mac` (Victor: every time; the log has 2 shows while the watch read fullscreen, 14 in all) |
 | 6.12c | | While over full-screen Safari, **pet** the dog (click him). If he reacts, mouse events *do* reach the overlay there — which is a different fault from the card landing on the wrong Space | ☑ | n/a | pass 2026-10-01 |
-| 6.12d | | Open **Reveal log file** afterwards and report the `hover:enter`, `panel pre-shown off-Space`, `panel shown`, `panel hidden` and `panel re-shown (was visible)` lines around the attempt | ☑ | n/a | pass 2026-10-01 |
-| 6.12e | ⚠ | **After long uptime** (leave Walder running an hour or more, having switched Spaces in between), enter a green-button full-screen app and hover him: the card appears. Then switch to another Space and hover again: it appears there too. This is the stranded-card case — the launch-time pre-show is an hour old by then, and every show is what re-asserts the full-screen behaviour | ☑ | n/a | pass 2026-10-01 |
+| 6.12d | | Open **Reveal log file** afterwards and report the `hover:enter`, `panel ordered in, invisible, for every Space` (once per launch), `panel shown` (with `opacity: 1`) and `panel hidden` lines around the attempt | ☑ | n/a | pass 2026-10-01 (old lines) |
+| 6.12e | ⚠ | **After long uptime** (leave Walder running an hour or more, having switched Spaces in between), enter a green-button full-screen app and hover him: the card appears. Then switch to another Space and hover again: it appears there too. This is the case the owner saw fail on 2026-11-27 (0.4.0): the card is ordered in once at launch and never again, so it must still be on every Space an hour later. Hover several times in each, the failure was intermittent | ☑ | n/a | pass 2026-10-01; failed 2026-11-27 on 0.4.0 |
 
-Nothing to check on Windows: the pre-show is guarded by `isMac`, and the card
-already works there.
+Nothing to check on Windows: the order-in-once lifecycle is macOS only, and
+the card already works there with hide and show.
 
 ### Known behaviour in §6, not faults
 
