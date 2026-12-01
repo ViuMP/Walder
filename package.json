@@ -59,15 +59,15 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
-    "@types/node": "24.19.2",
-    "@vitest/coverage-v8": "5.1.1",
-    "electron": "45.3.4",
+    "@types/node": "24.19.4",
+    "@vitest/coverage-v8": "5.1.2",
+    "electron": "45.5.0",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "tsx": "4.23.15",
     "typescript": "7.0.2",
-    "vite": "8.3.8",
-    "vitest": "5.1.1"
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
   },
   "overrides": {
     "minimatch@^9.0.0": "11.0.9",
