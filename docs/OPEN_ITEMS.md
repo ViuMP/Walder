@@ -76,6 +76,8 @@ Needs Victor at the PC (the session may not change Windows settings or sign in):
 
 ## Fixes
 
+- **Dependency audit (2026-12-07)**: `npm audit --omit=dev` is clean; 13 findings sit in dev/build tooling only (`tar`, `cross-spawn`, `glob`, `minimatch` under electron-builder). Fixing needs an electron-builder bump, which the weekly agent may not do. Majors waiting: `@types/node` 26, Electron 45.6.1 (running 45.3.4), Vite 8.4.1. `package.json`
+
 Merged with `fixes-0.3.2` (PR #36, 2026-11-19; their QA rows are above): the
 top-edge round trip, the ink clamp (in part), the SESSIONS cap, the two token rows, the card over
 the menu, out-of-date hook commands, the Windows hook dialog parent, Claude renewal paths, two Codex
