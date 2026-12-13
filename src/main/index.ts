@@ -21,6 +21,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  dialog,
   net,
   powerMonitor,
   screen,
@@ -129,6 +130,7 @@ import { forIpc, type UsageSnapshot } from '../core/usage';
 import { setLogSink, setVerbose, vlog, warn } from './log';
 import { postToast } from './toast';
 import { createFileLog } from './log-file';
+import { runStartup } from './startup-guard';
 import { galleryRequested, openGallery } from './gallery-window';
 import type { SpriteSheet } from '../sprites/types';
 
@@ -198,6 +200,9 @@ let logPath: string | undefined;
  * places agreeing about how many beats there are.
  */
 let intro: Array<() => void> = [];
+
+/** Set by `runStartup` when start-up threw; the process exits once its error box is closed. */
+let startupFailed = false;
 
 /**
  * Start writing the log file, before anything else can have something to say.
@@ -1297,10 +1302,10 @@ function start(): void {
     sheet = loadSheet();
   } catch (error) {
     // A malformed sheet leaves nothing to draw, and silently showing an empty
-    // window would look identical to a crash. Fail loudly instead.
+    // window would look identical to a crash. Fail loudly instead: the throw
+    // reaches `runStartup`, which shows the error box and exits.
     warn('sprite sheet failed validation:', error);
-    app.exit(1);
-    return;
+    throw error;
   }
 
   vlog('userData:', app.getPath('userData'));
@@ -1793,6 +1798,8 @@ if (!gotTheLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
+    // Start-up failed and its error box is up: build nothing, it is about to exit.
+    if (startupFailed) return;
     // Nothing to focus — the overlay deliberately never takes focus. Just make
     // sure it is actually there.
     //
@@ -1809,11 +1816,13 @@ if (!gotTheLock) {
     if (overlay !== null && !overlay.win.isVisible()) overlay.win.showInactive();
   });
 
-  void app.whenReady().then(() => {
-    // First, so that anything below which fails has somewhere to say so.
-    // `app.getPath` is only meaningful after `whenReady`.
-    startFileLog();
-
+  /**
+   * Everything `whenReady` does after the log file is open. It runs under
+   * `runStartup`, so a throw anywhere in it is shown to the owner and ends the
+   * process, instead of leaving one with no dog and no tray that still holds
+   * the single-instance lock (`startup-guard.ts`).
+   */
+  function afterReady(): void {
     // Before *any* window, mascot or gallery. It used to live inside `start()`,
     // which the gallery run returns before ever reaching — so the one window in
     // this app that renders a whole sheet of artwork was the one running on
@@ -1860,6 +1869,30 @@ if (!gotTheLock) {
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) ensureOverlay();
       openSettingsWindow();
+    });
+  }
+
+  void app.whenReady().then(() => {
+    // First, so that anything below which fails has somewhere to say so.
+    // `app.getPath` is only meaningful after `whenReady`.
+    startFileLog();
+
+    runStartup(afterReady, {
+      onFailure: () => {
+        startupFailed = true;
+      },
+      warn,
+      showErrorBox: (title, body) => {
+        // No dock icon and not the active app: without this the box can open
+        // behind other windows. Safe with no window, as in `settings-window.ts`.
+        if (process.platform === 'darwin') app.focus({ steal: true });
+        dialog.showErrorBox(title, body);
+      },
+      // Exit, not quit: no `before-quit` teardown on half-built state.
+      exit: (code) => app.exit(code),
+      // The full path, as the tray's Reveal log file uses: the box stays on this
+      // machine, and `~\AppData\…` would not open in Explorer.
+      logPath
     });
   });
 

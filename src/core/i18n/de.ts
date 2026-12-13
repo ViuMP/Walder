@@ -427,5 +427,9 @@ export const de = {
   'window.cardNotAppliedYet': 'Infokarte: noch nicht übernommen.',
   'window.cardNotApplied': 'Infokarte: nicht übernommen.',
   'window.cardError': 'Infokarte: {error}',
-  'window.cardNotSaved': 'Infokarte: übernommen, aber die Einstellungsdatei konnte nicht geschrieben werden.'
+  'window.cardNotSaved': 'Infokarte: übernommen, aber die Einstellungsdatei konnte nicht geschrieben werden.',
+  // src/main/startup-guard.ts (a native error box when start-up throws)
+  'startup.failedTitle': 'Walder konnte nicht starten',
+  'startup.failedBody': 'Beim Start von Walder ist ein Fehler aufgetreten, daher wurde Walder beendet.',
+  'startup.failedLog': 'Details stehen in der Protokolldatei:\n{path}'
 } as const satisfies Record<StringKey, string>;

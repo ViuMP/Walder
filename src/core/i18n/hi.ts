@@ -418,5 +418,9 @@ export const hi = {
   'window.cardNotAppliedYet': 'होवर कार्ड: अभी लागू नहीं हुआ।',
   'window.cardNotApplied': 'होवर कार्ड: लागू नहीं हुआ।',
   'window.cardError': 'होवर कार्ड: {error}',
-  'window.cardNotSaved': 'होवर कार्ड: लागू हुआ, पर सेटिंग्स फ़ाइल लिखी नहीं जा सकी।'
+  'window.cardNotSaved': 'होवर कार्ड: लागू हुआ, पर सेटिंग्स फ़ाइल लिखी नहीं जा सकी।',
+  // src/main/startup-guard.ts (a native error box when start-up throws)
+  'startup.failedTitle': 'Walder शुरू नहीं हो सका',
+  'startup.failedBody': 'Walder शुरू होते समय कुछ गड़बड़ हो गई, इसलिए वह बंद हो गया।',
+  'startup.failedLog': 'विवरण लॉग फ़ाइल में है:\n{path}'
 } as const satisfies Record<StringKey, string>;
