@@ -138,7 +138,8 @@ export interface InstallerFacts {
     /** The `version` in its `app.asar`, `null` when unreadable. */
     readonly version: string | null;
     readonly mtimeMs: number;
-    /** The first `out/` file that differs from the current build, or `null`. */
+    /** The first `out/` file that differs from the current build, `'out/'`
+     *  when there is no build on disk, or `null` when they match. */
     readonly differsFromBuild: string | null;
   } | null;
 }
@@ -173,8 +174,14 @@ function staleReason(name: string, version: string, facts: InstallerFacts): stri
   if (facts.mtimeMs < unpacked.mtimeMs) {
     return `it is older than the app in ${dir}: a later build stopped before making a new installer`;
   }
+  if (unpacked.differsFromBuild === 'out/') {
+    return 'there is no build in out/ to compare it with: run `npm run build` on the release commit';
+  }
   if (unpacked.differsFromBuild !== null) {
-    return `it was built from other code than the current build (${unpacked.differsFromBuild} differs)`;
+    return (
+      `it was packed from other code than the build in out/ (${unpacked.differsFromBuild} differs); ` +
+      'if out/ was rebuilt since, `npm run build` on the release commit is enough'
+    );
   }
   return null;
 }
@@ -218,10 +225,8 @@ export function chooseInstallers(
 export function refusedMessage(version: string, refused: readonly Refusal[]): string {
   return (
     `${refused.length === 1 ? 'an installer' : 'installers'} named for ${version} ` +
-    `${refused.length === 1 ? 'is' : 'are'} not from this build:
-` +
-    refused.map((r) => `  ${r.name}: ${r.reason}
-`).join('') +
+    `${refused.length === 1 ? 'is' : 'are'} not from this build:\n` +
+    refused.map((r) => `  ${r.name}: ${r.reason}\n`).join('') +
     '  Rebuild with `npm run dist:mac` / `npm run dist:win`, or delete the file to publish without it.'
   );
 }
@@ -560,17 +565,22 @@ function filesUnder(dir: string, prefix = ''): string[] {
 }
 
 /**
- * The first `out/` file in which `asar` and the build on disk differ, or
- * `null` when they match. Source maps are never packaged (`electron-builder.yml`),
- * so they are not compared.
+ * The first `out/` file in which `asar` and the build in `outDir` differ,
+ * `'out/'` when there is no build, or `null` when they match. Source maps and
+ * dotfiles (a Finder `.DS_Store`) are never packaged, so they are not compared.
+ *
+ * shortcut: only `out/` is compared, so a same-version installer that differs
+ * only in dependencies, the Electron runtime, the tray images or the fullscreen
+ * helper still passes; compare those too if that ever happens.
  */
-function differsFromBuild(asar: string): string | null {
-  const outDir = join(root, 'out');
-  if (!existsSync(outDir)) return 'out/ (missing)';
-  const packed = asarEntries(asar).filter((entry) => entry.startsWith('out/'));
-  const built = filesUnder(outDir, 'out/').filter((file) => !file.endsWith('.map'));
+export function differsFromBuild(asar: string, outDir: string = join(root, 'out')): string | null {
+  if (!existsSync(outDir)) return 'out/';
+  const compared = (file: string): boolean =>
+    !file.endsWith('.map') && !file.split('/').some((part) => part.startsWith('.'));
+  const packed = asarEntries(asar).filter((entry) => entry.startsWith('out/') && compared(entry));
+  const built = filesUnder(outDir, 'out/').filter(compared);
   for (const file of new Set([...packed, ...built])) {
-    const disk = built.includes(file) ? readFileSync(join(root, ...file.split('/'))) : null;
+    const disk = built.includes(file) ? readFileSync(join(outDir, ...file.split('/').slice(1))) : null;
     const inside = packed.includes(file) ? asarFileBytes(asar, file) : null;
     if (disk === null || inside === null || !disk.equals(inside)) return file;
   }

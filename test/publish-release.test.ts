@@ -30,7 +30,8 @@
  * Nothing here runs `gh` or touches GitHub. The script itself only calls `main`
  * when it is the process entry point.
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -39,6 +40,7 @@ import {
   HANDBOOK_SOURCE,
   NEVER_UPLOAD,
   chooseInstallers,
+  differsFromBuild,
   ghPlan,
   handbookAsset,
   handbookDisplayName,
@@ -53,6 +55,7 @@ import {
   uploadAssets
 } from '../scripts/publish-release';
 import type { InstallerFacts } from '../scripts/publish-release';
+import { writeAsar } from './support/asar';
 import { UPDATE_REPO } from '../src/core/update-check';
 
 /** A `release/` directory as electron-builder leaves it after both builds. */
@@ -166,7 +169,9 @@ describe('chooseInstallers (2026-12-14)', () => {
     expect(chosen.refused).toEqual([
       {
         name: 'Walder-0.1.3-win-x64.exe',
-        reason: 'it was built from other code than the current build (out/main/index.js differs)'
+        reason:
+          'it was packed from other code than the build in out/ (out/main/index.js differs); ' +
+          'if out/ was rebuilt since, `npm run build` on the release commit is enough'
       }
     ]);
   });
@@ -204,11 +209,64 @@ describe('chooseInstallers (2026-12-14)', () => {
     ]);
   });
 
+  it('says so when there is no build in out/ to compare with', () => {
+    const chosen = chooseInstallers(
+      ['Walder-0.1.3-win-x64.exe'],
+      '0.1.3',
+      facts({
+        'Walder-0.1.3-win-x64.exe': {
+          ...fresh,
+          unpacked: { version: '0.1.3', mtimeMs: 1_000, differsFromBuild: 'out/' }
+        }
+      })
+    );
+    expect(chosen.refused[0]?.reason).toMatch(/^there is no build in out\/ to compare it with/);
+  });
+
   it('names each refused file, why, and the way out', () => {
     const text = refusedMessage('0.1.3', [{ name: 'Walder-0.1.3-win-x64.exe', reason: 'why' }]);
     expect(text).toContain('Walder-0.1.3-win-x64.exe: why');
     expect(text).toContain('npm run dist:win');
     expect(text).toContain('delete the file to publish without it');
+    expect(text.split('\n')).toHaveLength(3);
+  });
+});
+
+describe('differsFromBuild (2026-12-14)', () => {
+  // A real archive and a real out/, with a byte that is not valid UTF-8, so a
+  // comparison through text would call two different files the same.
+  const wav = Buffer.from([0x52, 0x49, 0xff, 0xfe]);
+  const build = (): string => {
+    const out = join(mkdtempSync(join(tmpdir(), 'walder-out-')), 'out');
+    mkdirSync(join(out, 'main'), { recursive: true });
+    writeFileSync(join(out, 'main', 'index.js'), 'main();');
+    writeFileSync(join(out, 'bark.wav'), wav);
+    writeFileSync(join(out, 'main', 'index.js.map'), '{}');
+    writeFileSync(join(out, '.DS_Store'), 'finder');
+    return out;
+  };
+  const packed = (wavBytes: Buffer, extra: readonly string[] = []): string =>
+    writeAsar(['package.json', 'out/main/index.js', 'out/bark.wav', ...extra], [], {
+      'out/main/index.js': 'main();',
+      'out/bark.wav': wavBytes
+    });
+
+  it('is null when the archive holds the same out/, maps and dotfiles aside', () => {
+    expect(differsFromBuild(packed(wav), build())).toBeNull();
+  });
+
+  it('names the first file whose bytes differ, binary included', () => {
+    expect(differsFromBuild(packed(Buffer.from([0x52, 0x49, 0xff, 0xfd])), build())).toBe(
+      'out/bark.wav'
+    );
+  });
+
+  it('names a file only one side has', () => {
+    expect(differsFromBuild(packed(wav, ['out/main/extra.js']), build())).toBe('out/main/extra.js');
+  });
+
+  it('is out/ when there is no build', () => {
+    expect(differsFromBuild(packed(wav), join(tmpdir(), 'walder-no-such-out'))).toBe('out/');
   });
 });
 
