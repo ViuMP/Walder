@@ -124,13 +124,13 @@ alerts, Preview before you apply, the hover card editor, the light theme and the
 
 ## Install
 
-**macOS** (13 or newer). Apple Silicon (Apple menu ▸ About This Mac shows an "Apple M…" chip):
+**macOS** (tested on Apple Silicon with macOS 27; macOS 13 or newer and Intel Macs should work but are untested, please report problems as an [issues](https://github.com/ViuMP/Walder/issues/new)). Apple Silicon (Apple menu ▸ About This Mac shows an "Apple M…" chip):
 
 ```bash
 curl -L -o ~/Downloads/Walder-mac-arm64.dmg https://github.com/ViuMP/Walder/releases/latest/download/Walder-mac-arm64.dmg && open ~/Downloads/Walder-mac-arm64.dmg
 ```
 
-Intel Mac (About This Mac shows an "Intel" processor). This build has not yet been tried on an
+Intel Mac (About This Mac shows an "Intel" processor). This build has not been tried on an
 Intel Mac:
 
 ```bash
@@ -140,7 +140,7 @@ curl -L -o ~/Downloads/Walder-mac-x64.dmg https://github.com/ViuMP/Walder/releas
 Drag **Walder.app** into **Applications** and open it. When macOS blocks it, click **Done**, then
 **System Settings ▸ Privacy & Security ▸ Open Anyway**.
 
-**Windows** (10 or 11, 64-bit), in PowerShell:
+**Windows** (tested on Windows 11, 64-bit), in PowerShell:
 
 ```powershell
 Invoke-WebRequest https://github.com/ViuMP/Walder/releases/latest/download/Walder-win-x64.exe -OutFile "$env:USERPROFILE\Downloads\Walder-win-x64.exe"; Start-Process "$env:USERPROFILE\Downloads\Walder-win-x64.exe"
