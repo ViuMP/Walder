@@ -123,7 +123,7 @@ includes an honest list of what no human has ever verified.
 | `npm run typecheck` | Type-check everything without emitting |
 | `npm run lint` | Lint `src/`, `test/`, `scripts/` and the two TS configs with Biome; a warning fails it too |
 | `npm run dist:mac` / `dist:win` / `dist:all` | Build installers into `release/`. Other arguments after `--` go to electron-builder, and `-- --config.directories.output=<dir>` builds and checks there instead (QA builds go to `~/Walder-qa/<run>/dist`) |
-| `npm run release` | Publish the installers in `release/` **and `docs/HANDBOOK.html`** (shown on the release page as `Walder-<version>-HANDBOOK.html`) to this repo's GitHub releases (`ViuMP/Walder`) with `gh`, which is where the app's update check looks. The handbook is required: a missing one stops the run and tells you to rebuild it with `python3 docs/handbook/build_walder.py`. Needs `gh auth login` once. `-- --dry-run` prints the command without publishing; `-- --clobber` replaces the files on an existing release. The same committed file is the [GitHub Pages copy](https://viump.github.io/Walder/), redeployed by `.github/workflows/pages.yml` on every push to `main` that touches the handbook or the art it embeds; a stale committed copy fails that run, so any change to `docs/handbook/` or `art/walder.json` commits the rebuilt `docs/HANDBOOK.html` with it (`node art/render.mjs`, then the build) — a mechanical rebuild, not the content pass of binding rule 2 |
+| `npm run release` | Publish the installers in `release/` **and `docs/HANDBOOK.html`** (shown on the release page as `Walder-<version>-HANDBOOK.html`) to this repo's GitHub releases (`ViuMP/Walder`) with `gh`, which is where the app's update check looks. The handbook is required: a missing one stops the run and tells you to rebuild it with `python3 docs/handbook/build_walder.py`. Only this build's installers go up: an installer named for this version whose unpacked app (`release/mac-arm64`, `release/mac`, `release/win-unpacked`) is missing, of another version, newer than it, or packed from other code than the current `out/` stops the run with the reason; other versions' installers are listed as not uploaded. Needs `gh auth login` once. `-- --dry-run` prints the command without publishing; `-- --clobber` replaces the files on an existing release. The same committed file is the [GitHub Pages copy](https://viump.github.io/Walder/), redeployed by `.github/workflows/pages.yml` on every push to `main` that touches the handbook or the art it embeds; a stale committed copy fails that run, so any change to `docs/handbook/` or `art/walder.json` commits the rebuilt `docs/HANDBOOK.html` with it (`node art/render.mjs`, then the build) — a mechanical rebuild, not the content pass of binding rule 2 |
 | `npm run install-hooks` | Install the Claude Code hooks (`-- --remove` takes them out, `-- --codex` does the same for `~/.codex/hooks.json`) |
 | `npm run sync:sheet` | Copy `art/walder.json` into the app after validating it (runs automatically before `dev`, `build` and `sprites`; a sheet that fails validation stops the build instead of reaching the app) |
 | `npm run gen:tray` | Regenerate the tray icons (runs automatically before `dev` and `build`) |
@@ -234,6 +234,10 @@ npm run release
 
 Push the tag before `npm run release`: the release is created with
 `--verify-tag`, so it refuses a tag that GitHub does not have yet.
+Build the installers last, from the tagged commit: `npm run release` refuses
+an installer that was not packed from the current build (for example one
+platform rebuilt after a fix and the other left from before), and says which
+to rebuild or delete. Building only one platform is fine.
 
 `docs/release-notes/v<version>.md` has to exist before or in the same change as
 the bump, starting with `## v<version>: <headline>`, and its text copied into
