@@ -181,13 +181,13 @@ export const zhCN = {
   'hooks.question.update': '更新 Walder 的 {tool} 钩子？',
   'hooks.question.remove': '移除 Walder 的 {tool} 钩子？',
   'hooks.claude.removeDetail':
-    '这会从以下文件中移除 Walder 的四个条目：\n{path}\n\n文件中的其他内容不会改动，并且会先在旁边保存一份带日期的副本。Claude Code 将不再在回复完成时通知 Walder，其他方面不受影响。',
+    '这会从以下文件中移除 Walder 的四个条目：\n{path}\n\n文件中的其他内容不会改动，并且会先在旁边保存一份带日期的副本。Claude Code 将不再向 Walder 发送其事件，其他方面不受影响。',
   'hooks.claude.installDetail':
-    '这会把 Walder 的四个条目写入：\n{path}\n\n当 Claude Code 完成回复或等待你时，它们会向本机上的 Walder 发送一条简短消息，除此之外什么也不做。会先在旁边保存一份带日期的文件副本。',
+    '这会把 Walder 的四个条目写入：\n{path}\n\n它们在每次提示、每次工具调用、每次回复完成和每次等待时运行，并把该事件（包括你的提示以及工具的输入和输出）只传给本机上的 Walder。Walder 只保留事件、文件夹和会话 ID，用于表现小狗的情绪和会话行。不会向其他任何地方发送任何内容。会先在旁边保存一份带日期的文件副本。',
   'hooks.codex.removeDetail':
-    '这会从以下文件中移除 Walder 的四个条目：\n{path}\n\n文件中的其他内容不会改动，并且会先在旁边保存一份带日期的副本。Codex 将不再在一轮完成时通知 Walder，其他方面不受影响。',
+    '这会从以下文件中移除 Walder 的四个条目：\n{path}\n\n文件中的其他内容不会改动，并且会先在旁边保存一份带日期的副本。Codex 将不再向 Walder 发送其事件，其他方面不受影响。',
   'hooks.codex.installDetail':
-    '这会把 Walder 的四个条目写入：\n{path}\n\n当 Codex 完成一轮或等待你时，它们会向本机上的 Walder 发送一条简短消息，除此之外什么也不做。会先在旁边保存一份带日期的文件副本。你的 Codex 设置文件（config.toml）不会改动。\n\n只有在你于 Codex 中输入 /hooks 并信任它们一次之后，Codex 才会运行它们。这一步 Walder 无法替你完成。',
+    '这会把 Walder 的四个条目写入：\n{path}\n\n它们在每次提示、每次工具调用、每次一轮完成和每次等待时运行，并把该事件（包括你的提示以及工具的输入和输出）只传给本机上的 Walder。Walder 只保留事件、文件夹和会话 ID，用于表现小狗的情绪和会话行。不会向其他任何地方发送任何内容。会先在旁边保存一份带日期的文件副本。你的 Codex 设置文件（config.toml）不会改动。\n\n只有在你于 Codex 中输入 /hooks 并信任它们一次之后，Codex 才会运行它们。这一步 Walder 无法替你完成。',
   'hooks.offerLater': '\n\n你也可以稍后在托盘菜单中操作（钩子 ▸ 安装 {tool} 钩子…）。',
   'hooks.resultTitle': '{tool} 钩子',
   'hooks.backup': '原文件已复制到 {path}。',
