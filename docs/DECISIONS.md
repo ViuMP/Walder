@@ -15,6 +15,7 @@ Pointers are exact: grep the quoted heading, key or comment lead-in.
 | Why `dist:mac` packages into `$TMPDIR` and copies back | `package.json` ▸ `"//dist-mac-tmpdir"` |
 | The signed-and-notarised path that has never run | `package.json` ▸ `"//signed-path"` |
 | No hardened runtime; no notarisation or auto-update wired in | `electron-builder.yml` ▸ the `hardenedRuntime` note and the header comment |
+| The macOS and Windows builds ship unsigned for 1.0 (2026-12-13, owner): no paid certificate on either; users follow the Open Anyway (macOS) and SmartScreen (Windows) steps, which the README and INSTALL.md say before the download | `INSTALL.md` ▸ `## macOS` and `## Windows` · `docs/signing.md` (the macOS path if a certificate is ever bought; Windows has none yet) |
 | Forcing minimatch 11 under electron-builder (npm audit, no upstream fix) | `package.json` ▸ `"//minimatch-override"` |
 | `dist:mac` / `dist:win` take an output-directory override and run `check:asar` themselves, not from a `postdist:*` hook | `scripts/dist-mac.ts` and `scripts/dist-win.ts` (header comments) · `package.json` ▸ `"//check-asar"` |
 | Skipping the native rebuild on Windows | `package.json` ▸ `"//win-npmRebuild"` |

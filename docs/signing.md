@@ -6,6 +6,9 @@ Anyway. The signed path exists and has never run, because it needs an Apple
 Developer account ($99 a year) and there is no certificate on the owner's Mac.
 This is what turns it on. Nothing here changes `npm run dist:mac`.
 
+For 1.0 both the macOS and the Windows builds ship unsigned, on purpose: see
+[DECISIONS.md](DECISIONS.md) (2026-12-13). This file covers macOS only; Windows has no signing plan.
+
 ## Once
 
 1. Enrol at developer.apple.com and, in Certificates, create a **Developer ID
