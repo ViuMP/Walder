@@ -8,7 +8,7 @@
 > to ViuMP/Walder. The document is kept for its reasoning; open work lives in
 > [`OPEN_ITEMS.md`](OPEN_ITEMS.md).
 
-Date: 2026-09-19. Walder at 0.2.5 (`a7cb798`). Codenotch at `06aa05f` (v1.14.0, shallow clone of
+Date: 2026-09-19. Walder at 0.2.5 (`f99dcb1`). Codenotch at `06aa05f` (v1.14.0, shallow clone of
 https://github.com/vinzdg/codenotch).
 
 Six independent audits were run in parallel (security of codenotch, test suites, CI/release,

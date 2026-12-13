@@ -48,8 +48,8 @@ landed, rather than right after the version bump.
 
 | Tag | Points at | Should point at |
 | --- | --- | --- |
-| `v0.2.1` | `05e1ede` — "card: 'Est.' instead of '≈' …" | `c82f5ac` — "v0.2.1" (the version bump) |
-| `v0.2.4` | `23515fa` — "docs: name the dialog macOS 15+ actually shows…" | `8d814c1` — "0.2.4: the security review's four corrections, and nothing else" |
+| `v0.2.1` | `6647e8d` — "card: 'Est.' instead of '≈' …" | `0df9fae` — "v0.2.1" (the version bump) |
+| `v0.2.4` | `eac6922` — "docs: name the dialog macOS 15+ actually shows…" | `78dd166` — "0.2.4: the security review's four corrections, and nothing else" |
 
 Both tags are already published, and their releases already carry whatever
 `gh release create` attached to them at the time — moving a tag is rewriting a
@@ -58,10 +58,10 @@ something a script or an agent does on its own. The command, if he decides to
 move one:
 
 ```sh
-git tag -f v0.2.4 8d814c1 && git push -f origin v0.2.4
+git tag -f v0.2.4 78dd166 && git push -f origin v0.2.4
 ```
 
-(and the same shape for `v0.2.1 c82f5ac` if he wants that one fixed too.) Not
+(and the same shape for `v0.2.1 0df9fae` if he wants that one fixed too.) Not
 run here.
 
 ## Publishing the handbook on GitHub Pages

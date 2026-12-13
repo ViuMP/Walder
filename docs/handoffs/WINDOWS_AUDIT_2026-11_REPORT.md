@@ -1,7 +1,7 @@
 # Windows half of the 2026-11 audit — report (2026-11-14)
 
-Branch `audit-2026-11`: the fixes listed below were made on top of `2322108` and are committed with
-this report as `1d7a16e` (pushed). Machine: Windows 11 Pro
+Branch `audit-2026-11`: the fixes listed below were made on top of `1c662c8` and are committed with
+this report as `e9f7bc9` (pushed). Machine: Windows 11 Pro
 26200, one 1920 × 1200 display, Windows PowerShell 5.1, Node 24. Coordinator: Claude Fable 5.2; hands:
 Opus subagents driving the real mouse and keyboard, one at a time. Brief:
 `docs/handoffs/WINDOWS_AUDIT_2026-11.md`. Evidence: `C:\Users\me\Walder-qa\2026-11-audit\`
@@ -10,16 +10,16 @@ gate logs, `W3\`, `M3\`, `M5\` experiments). Screenshots of Start, Alt+Tab and t
 show private content; keep that folder private.
 
 **State: the 100 % half and the packaged build are done; nothing was looked at at 125 %, and W6 was
-not tested (Victor's call on 2026-11-14 to skip both; section 7). Committed and pushed as `1d7a16e`.
-The owner-decided changes of 2026-11-14 (`a5435fb`) were looked at on 2026-11-15 at 100 %: section 8,
-with the fix for the size-change flash found there; not yet committed. On 2026-11-16 `b90aae4` was
+not tested (Victor's call on 2026-11-14 to skip both; section 7). Committed and pushed as `e9f7bc9`.
+The owner-decided changes of 2026-11-14 (`6e53cb7`) were looked at on 2026-11-15 at 100 %: section 8,
+with the fix for the size-change flash found there; not yet committed. On 2026-11-16 `9ffbf34` was
 checked at 100 % and, for the first time, at 125 % with the taskbar on auto-hide: section 9. That
 pass shows the flash fix is not sufficient, W6 is real, and three new faults at 125 %. The same day
 the flash fix was reworked and W6 fixed, both checked on screen at 100 % and 125 %: section 10.
 Uncommitted.**
 
-**Update 2026-11-18:** the fixes are in `main` (`91448fc` W6, `1b14227` the Size-change blank,
-`83d8564` the inside-screen clamp) and shipped in 0.3.0. The 125 % drag growth and drift (section 11)
+**Update 2026-11-18:** the fixes are in `main` (`fe9db8e` W6, `4a47edb` the Size-change blank,
+`544a138` the inside-screen clamp) and shipped in 0.3.0. The 125 % drag growth and drift (section 11)
 are still open; open items now live in [`docs/OPEN_ITEMS.md`](../OPEN_ITEMS.md).
 
 ## 1. Gates on Windows
@@ -28,8 +28,8 @@ Each judged by its own exit code, never piped into a filter.
 
 | run | typecheck | test | build | dist:win |
 | --- | --- | --- | --- | --- |
-| `2322108` as pushed, fresh checkout | 0 | 0 — 80 files, 2720 passed, 10 skipped | 0 | 0 |
-| `2322108`, after the first `dist:win` | | 0 — 2721 passed, 9 skipped (same as CI run 43580415415) | | |
+| `1c662c8` as pushed, fresh checkout | 0 | 0 — 80 files, 2720 passed, 10 skipped | 0 | 0 |
+| `1c662c8`, after the first `dist:win` | | 0 — 2721 passed, 9 skipped (same as CI run 43580415415) | | |
 | with W3 + M3 + M5 + D9 | 0 | 0 — 83 files, 2780 passed, 9 skipped | 0 | 0 |
 | with M5b as well | 0 | 0 — 83 files, 2785 passed, 9 skipped | 0 | 0 |
 | **final tree, 21:40, after `git fetch` (nothing new on the remote)** | **0** | **0 — 83 files, 2785 passed, 9 skipped** | **0** | (the installer under test was built from this tree) |
@@ -53,7 +53,7 @@ Each judged by its own exit code, never piped into a filter.
 | M3 | The helper now makes its sampling thread per-monitor DPI aware and marks its line `"physical":1`; main maps physical rects to DIPs through the display Windows reported. Unflagged lines are left alone, so nothing is scaled twice. | `src/main/fullscreen-win.ps1`, `src/main/fullscreen-watch.ts`, new `src/main/win-dpi.ts` | new `test/win-dpi.test.ts` (100 %, 125 %, both mixed-scale layouts), `test/fullscreen-watch.test.ts` 'the Windows probe, wired into the watch (audit M3)', helper test |
 | M5 | A transient shell surface in front of a film holds the last fullscreen state, bounded at 15 s. The helper reports the window class (`cls`); the pure core classifies. Desktop, folder windows and ordinary apps still end fullscreen after two polls. | `src/core/fullscreen.ts`, `src/main/fullscreen-watch.ts`, `src/main/fullscreen-win.ps1` | `test/fullscreen.test.ts` 'Windows shell surfaces over a film (M5)' (10 tests), `test/fullscreen-watch.test.ts` (4), plus 11 M3 × M5 interaction tests |
 | M5b | Found on screen: Widgets (Win+W, owner `WidgetBoard`) woke him; the verbose hold line printed `([redacted])` for long class names; only the first surface of an episode was logged. Widgets added; the line prints only names from Walder's own lists, spaced so the redactor (unchanged) leaves them; one line per distinct surface per episode. | `src/core/fullscreen.ts`, `src/main/fullscreen-watch.ts` | 'holds over a film with the Widgets board open (Win+W, M5b)', 'names a long listed class readably, and never prints an unlisted class (M5b)', 'logs each distinct surface once within an episode, not every poll (M5b)', 'every listed class and owner survives the real redactor on the hold line (M5b)' |
-| D9 (new, platform-independent; called D2 in commit `1d7a16e`, the evidence files and the worktree; not the Mac report's D2) | After Card size ▸ Small with the card hidden, the first hover showed the card at 250 × 140 with a scrollbar and the bottom border cut, until an unrelated repaint fixed it. The hidden window kept the old width and the card was measured at `width: 100 %` of it. The painter now sets the card to the width it will be shown at; the page never scrolls. | `src/core/card-layout.ts`, `src/renderer/panel.ts`, `src/renderer/panel.html` | new `test/panel-measure.test.ts` (5 tests) |
+| D9 (new, platform-independent; called D2 in commit `e9f7bc9`, the evidence files and the worktree; not the Mac report's D2) | After Card size ▸ Small with the card hidden, the first hover showed the card at 250 × 140 with a scrollbar and the bottom border cut, until an unrelated repaint fixed it. The hidden window kept the old width and the card was measured at `width: 100 %` of it. The painter now sets the card to the width it will be shown at; the page never scrolls. | `src/core/card-layout.ts`, `src/renderer/panel.ts`, `src/renderer/panel.html` | new `test/panel-measure.test.ts` (5 tests) |
 
 Docs changed with them: `docs/hooks.md`, `docs/troubleshooting.md`, `docs/DECISIONS.md`,
 `docs/QA-CHECKLIST.md` (Windows notes and Result cells only; the Mac column is untouched).
@@ -190,14 +190,14 @@ State this PC was left in:
   (Victor's answer to the prompt).
 - A backup of the real `%APPDATA%\walder` from the morning is in `2026-11-audit\backup\real\`.
 - Git worktrees left for inspection: `C:\Users\me\Walder-qa\wt-audit-W3`, `-M3`, `-M5`, `-int`,
-  `-D2`, `-M5b` (all detached at `2322108`, nothing committed). Remove with `git worktree remove`.
+  `-D2`, `-M5b` (all detached at `1c662c8`, nothing committed). Remove with `git worktree remove`.
 - Stray input during the pass, none of it typed text: three Esc keys opened the Claude app's Rewind
   dialog (closed, nothing chosen); a few clicks landed in the Claude app's window; Windows Search
   was opened once and closed.
 
 ## 8. The owner's decisions of 2026-11-14, on screen (2026-11-15, 00:30–01:30)
 
-Tree: `audit-2026-11` at `a5435fb`, dev build, one 1920 × 1200 display at 100 %. Nothing was fixed during
+Tree: `audit-2026-11` at `6e53cb7`, dev build, one 1920 × 1200 display at 100 %. Nothing was fixed during
 the six-row pass; the one fix that followed, on Victor's yes, is under the table. Evidence: `C:\Users\me\Walder-qa\2026-11-audit\owner\` (`notes-owner.md`,
 screenshots named by row, `burst\`, `c-seq\`, `d-seq\`; an independent re-measurement of the same
 files is in `owner\verify\`). Gate logs: `2026-11-audit\gates-owner\`.
@@ -219,7 +219,7 @@ entries; the fast-forward itself went through.
 **The 3.3 transient (found here; fixed afterwards, next paragraph).** The wrong frame is the previous picture, unscaled, at
 the new window's origin: `resize()` calls `win.setBounds` (`src/main/overlay-window.ts:775`) before
 the renderer has been told the new scale (`src/main/tray.ts:598–599`) or has painted at the new
-size. By the code this is **not new in `a5435fb`**: the sequence is the same in 0.2.9 (`6e1e145`),
+size. By the code this is **not new in `6e53cb7`**: the sequence is the same in 0.2.9 (`7e119fd`),
 and under the old bottom-left anchor the old sprite would likewise have shown 76–78 px too high for
 a frame. What X1 adds is the sideways part on the right half (88 px left per step). It was not put
 on screen with 0.2.9; the earlier 3.3 passes were stills taken after each change, so they never
@@ -283,16 +283,16 @@ section 7) relaunched through Explorer and running; dev settings back as found (
 Hide when idle off, home position); both hook files untouched; nothing committed. The same holds
 after the fix's on-screen check at 11:01.
 
-## 9. `b90aae4` on screen, 100 % and 125 % (2026-11-16, 10:44–11:55)
+## 9. `9ffbf34` on screen, 100 % and 125 % (2026-11-16, 10:44–11:55)
 
-Asked for by Victor through the Mac session. Head `b90aae4` (fast-forward from `a5435fb`), with the
+Asked for by Victor through the Mac session. Head `9ffbf34` (fast-forward from `6e53cb7`), with the
 uncommitted flash fix of section 8 on top in the main checkout. Dev build; Windows 11, one
 1920 × 1200 display. Evidence: `2026-11-audit\b90aae4\` (`notes-b90aae4.md`, `burst\`) and
 `b90aae4\125\` (`notes-125.md`); gate logs in `gates-b90aae4\`. No usage value is written anywhere.
 Nothing in `src/` or `test/` was changed in this pass.
 
-**Gates, by exit code.** Clean `b90aae4` (worktree `C:\Users\me\Walder-qa\wt-b90aae4`):
-typecheck 0, `npm test` 0 (84 files, 2815 passed, 10 skipped), build 0. `b90aae4` + flash fix:
+**Gates, by exit code.** Clean `9ffbf34` (worktree `C:\Users\me\Walder-qa\wt-b90aae4`):
+typecheck 0, `npm test` 0 (84 files, 2815 passed, 10 skipped), build 0. `9ffbf34` + flash fix:
 typecheck 0, `npm test` 0 (85 files, 2875 passed, 9 skipped), build 0. `npm ci` was not needed
 (the lockfile did not change).
 
@@ -351,7 +351,7 @@ auto-hide were left as Victor set them, for him to set back. A stash
 
 ## 10. The flash fix reworked, and W6 fixed (2026-11-16, 12:20–22:40)
 
-Two separate sets of changes on top of `b90aae4`, both in the main checkout, both uncommitted, each
+Two separate sets of changes on top of `9ffbf34`, both in the main checkout, both uncommitted, each
 with its own patch so one can be taken without the other. Gates on the tree with both, by exit code:
 typecheck 0, `npm test` 0 (85 files, 3061 passed, 9 skipped), build 0.
 
@@ -440,7 +440,7 @@ holds every such window as itself.
 
 ### 10.3 The 125 % position drift is older than both fixes
 
-Control on clean `b90aae4` (`125-fixes\drift-control.txt` against `drift-fixes.txt`): the same steps
+Control on clean `9ffbf34` (`125-fixes\drift-control.txt` against `drift-fixes.txt`): the same steps
 give the same window rects pixel for pixel. From home (bottom at 944 DIP) he sinks about 1–3 DIP per
 size change, 2 per sleep/wake and per bubble shown or cleared, and a purely horizontal drag of
 250 px moved him 45 DIP down and left the window oversized (210 × 244 DIP for Small). After the
@@ -505,12 +505,12 @@ head flush at the top edge is clipped, as it was before.
 
 **On screen at 125 %, taskbar on auto-hide (2026-11-17, `b90aae4inside`, `notes-inside.md`,
 `measure.txt`).** Not yet seen at 100 %. Of 150 measurements none had ink outside the work area. On
-clean `b90aae4` the same bottom-right drag took him wholly off screen and saved a position below
+clean `9ffbf34` the same bottom-right drag took him wholly off screen and saved a position below
 it; the rule prevents that.
 
 | check | verdict | measured |
 |---|---|---|
-| drag past edges and corners | **fail** (ink inside) | The window grows on every drag step (Small 110 × 150 → 847 × 708 px in one drag; the same on clean `b90aae4`), so he stops 12–231 DIP short of the left, top and right edges and is not under the grab point on the way back. Bottom edge flush. No snap on release. |
+| drag past edges and corners | **fail** (ink inside) | The window grows on every drag step (Small 110 × 150 → 847 × 708 px in one drag; the same on clean `9ffbf34`), so he stops 12–231 DIP short of the left, top and right edges and is not under the grab point on the way back. Bottom edge flush. No snap on release. |
 | taskbar | pass (auto-hide) | Feet at the display edge. A shown taskbar was not possible. |
 | saved position outside, relaunch | pass | Half off right, half off bottom, −5000/−5000, 9000/9000: he starts inside, bottom gap 0; 7–25 DIP in from the other edges. |
 | Reset position | pass | 16 DIP from the bottom and right at every size, asleep and mid-bark (Medium 12.8 from the right). |

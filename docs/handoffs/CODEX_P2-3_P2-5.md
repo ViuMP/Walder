@@ -191,7 +191,7 @@ and it is annoying. Redesign, decided by Victor:
    better; keep the WHY comment). `settle` picks the box from the stage: `lie` for worried,
    `lie_down` for tired, `stand` for none; emit `mode` on change only, as today; sleep still wins;
    bubbles, pets, barks and perks play over either lie and return to it (the fix from the review
-   commit 8d8adbe must survive: `wake()` wakes from `sleep` only). The `ponytail:` note about no
+   commit b4f2a30 must survive: `wake()` wakes from `sleep` only). The `ponytail:` note about no
    hysteresis stays and now covers both edges.
 4. `src/main/index.ts` `sheetBoxes` and `src/main/overlay-window.ts` `BoxSizes`: the optional
    `lie_down` box alongside `lie`. `src/renderer/overlay.ts` already falls back to `stand` for a box

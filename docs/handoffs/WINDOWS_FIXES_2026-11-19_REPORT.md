@@ -1,12 +1,12 @@
 # Windows on-screen checks of `fixes-0.3.2` (2026-11-19)
 
 Asked for by Victor through the Mac session; he authorised the whole brief at the PC and said the PC
-was free. Branch under test: `fixes-0.3.2` at `da47341` (PR #36). Fixes are on
+was free. Branch under test: `fixes-0.3.2` at `1f9c2b5` (PR #36). Fixes are on
 `win-fixes-2026-11-19`, based on it. Windows 11, one 1920 × 1200 display at **100 %**, taskbar shown
 (work area 1920 × 1152). Evidence: `%USERPROFILE%\Walder-qa\2026-11-19-win-fixes\`, one folder per
 row with a `notes.md`. No usage value is written anywhere.
 
-**Gates, by exit code.** `fixes-0.3.2` at `da47341` after `npm ci`: typecheck 0, `npm test` 0
+**Gates, by exit code.** `fixes-0.3.2` at `1f9c2b5` after `npm ci`: typecheck 0, `npm test` 0
 (103 files, 3580 passed, 13 skipped), build 0. `win-fixes-2026-11-19` with the two fixes: typecheck
 0, `npm test` 0 (103 files, 3596 passed, 14 skipped), build 0.
 
@@ -16,7 +16,7 @@ row with a `notes.md`. No usage value is written anywhere.
 |---|---|---|
 | 3.3b awake: top edge mid-width, both top corners, home | pass | Ink top 3 / 6 / 9 px at Small / Medium / Large (the same 3 sprite rows), he grows downwards, ends on the start pixel; at home he grows upwards and returns to 1816,1016. |
 | 3.3c resting by ink | pass | Ink top 3 / 6 / 9 px against 7 / 14 / 21 on 2026-11-17: 4 / 8 / 12 px higher, sides unchanged. Pet hearts reach row 0 for 80–170 ms; whether anything is cut above row 0 cannot be seen in a screenshot. |
-| 3.17 normal mode, on `da47341` | pass 6 of 6 | Card hides about 15 ms before the menu shows, back 256–290 ms after Esc. |
+| 3.17 normal mode, on `1f9c2b5` | pass 6 of 6 | Card hides about 15 ms before the menu shows, back 256–290 ms after Esc. |
 | 7.9b hook question in front | pass | Stays above Explorer; the second Install item logs `a hook dialog is already open; brought it forward`, no second box; clicks inside the 520 × 420 parent reach the window beneath; cancelled. After "brought it forward" its title bar stays grey. |
 | 7.2a out-of-date hook command | pass, both | `installed (port N), out of date` and `Update … hooks…`; after Update back to `installed (port N)`. The confirm button reads "Install", not "Update". Both hook files byte-identical afterwards (SHA-256 compared). |
 | 4.23a SESSIONS cap | pass | 6 sessions all listed; 9: five rows and `+4 more`; 10 with 2 waiting: the waiting ones first. Large card 380 × 476 throughout. |
@@ -33,7 +33,7 @@ row with a `notes.md`. No usage value is written anywhere.
 
 ## 2. What failed, and what was done
 
-**3.17, the card does not come back after Esc — fixed**. On `da47341`
+**3.17, the card does not come back after Esc — fixed**. On `1f9c2b5`
 5 of 10 Still-mode runs never showed the card again; every failure had a `hover:leave` about 30 ms
 after `menu:open` that the pointer never made (seen in normal mode too). That leave drops the held
 hover, so the release at menu close replays nothing, and with the pointer still nothing reads it
@@ -96,7 +96,7 @@ audit §5 item 5.
 
 ## 4. State of the PC
 
-The locally built installer of `da47341` is installed and running (0.3.0, per-user upgrade of the
+The locally built installer of `1f9c2b5` is installed and running (0.3.0, per-user upgrade of the
 build from 2026-11-18). `%APPDATA%\walder` restored from the backup into that exact folder; the new
 build then wrote `"language": "system"` where the key had been absent. Both hook files are
 hash-identical to before. No dev build, helper or keepalive running. Display scale and taskbar

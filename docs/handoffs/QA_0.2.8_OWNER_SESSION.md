@@ -18,7 +18,7 @@ Expect the Claude desktop app to ask you to sign in again at its next relaunch (
 
 ## 2. Wording approvals — five rows where the app is right and the row is stale
 Approve or amend; I commit the new wording with the results.
-- **3.6** Black and tan: chest/feet are GREY by your own decision (a7cb798, 2026-09-18). Proposed: "On Chocolate the chest, feet and ear hems turn tan; on Black and tan they turn grey (the body stays near-black)".
+- **3.6** Black and tan: chest/feet are GREY by your own decision (f99dcb1, 2026-09-18). Proposed: "On Chocolate the chest, feet and ear hems turn tan; on Black and tan they turn grey (the body stays near-black)".
 - **4.10** Refresh cooldown: macOS never redraws an open tray menu. Proposed: "… is greyed out. Close the menu, wait out the minute, reopen it: the item reads Refresh now again and is enabled, with nothing else clicked. A menu held open keeps the label it opened with."
 - **5.6** 100 % shows the approved `out` pose (lying, X eyes); `exhausted` (tongue out) is 95–99. Proposed: "Inject 96 % → exhausted (tongue out, ears flat) and one bark; then 100 % → out (the lying pose with X eyes) and one more bark".
 - **3.4k** Show in overview is per service since 0.2.7 and any tick re-publishes the last real poll, which re-arms the window, so the inject sequence barks for a reason the row does not describe. Proposed: drop the second 91 % inject; keep "inject 96: barks, because 95 is a level he has never said", and note that re-ticking replays the last real poll.

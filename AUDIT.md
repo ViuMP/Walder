@@ -1,6 +1,6 @@
 # Audit — 2026-11-17
 
-Branch `audit-and-desktop`, cut from `audit-2026-11` at `d523712`. That branch already carries the
+Branch `audit-and-desktop`, cut from `audit-2026-11` at `ebda3a9`. That branch already carries the
 full audit of 2026-11-13 (78 findings, 71 fixed; see
 [`docs/handoffs/AUDIT_2026-11-13.md`](docs/handoffs/AUDIT_2026-11-13.md)). This audit did not
 repeat it: each auditor read that list first and reported only what it does not cover.
