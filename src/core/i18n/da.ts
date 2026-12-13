@@ -178,13 +178,13 @@ export const da = {
   'hooks.question.update': 'Opdater Walders {tool}-hooks?',
   'hooks.question.remove': 'Fjern Walders {tool}-hooks?',
   'hooks.claude.removeDetail':
-    'Dette fjerner Walders fire poster fra\n{path}\n\nIntet andet i filen røres, og en dateret kopi af den gemmes ved siden af først. Claude Code holder op med at fortælle Walder, når et svar er færdigt, og påvirkes ellers ikke.',
+    'Dette fjerner Walders fire poster fra\n{path}\n\nIntet andet i filen røres, og en dateret kopi af den gemmes ved siden af først. Claude Code holder op med at sende sine hændelser til Walder og påvirkes ellers ikke.',
   'hooks.claude.installDetail':
-    'Dette skriver Walders fire poster til\n{path}\n\nDe kører ved hvert prompt, hvert værktøjskald, hvert færdigt svar og hver ventetid, og sender den hændelses detaljer til Walder kun på denne computer. Walder bruger dem til hundens humør og SESSIONS-linjen. Intet sendes andre steder hen. En dateret kopi af filen gemmes ved siden af først.',
+    'Dette skriver Walders fire poster til\n{path}\n\nDe kører ved hver prompt, hvert værktøjskald, hvert færdigt svar og hver ventetid og sender hændelsen til Walder, kun på denne computer, inklusive din prompt og værktøjets input og output. Walder gemmer kun hændelsen, mappen og sessions-ID, til hundens humør og SESSIONER-linjen. Intet sendes andre steder hen. En dateret kopi af filen gemmes ved siden af først.',
   'hooks.codex.removeDetail':
-    'Dette fjerner Walders fire poster fra\n{path}\n\nIntet andet i filen røres, og en dateret kopi af den gemmes ved siden af først. Codex holder op med at fortælle Walder, når en omgang er færdig, og påvirkes ellers ikke.',
+    'Dette fjerner Walders fire poster fra\n{path}\n\nIntet andet i filen røres, og en dateret kopi af den gemmes ved siden af først. Codex holder op med at sende sine hændelser til Walder og påvirkes ellers ikke.',
   'hooks.codex.installDetail':
-    'Dette skriver Walders fire poster til\n{path}\n\nDe kører ved hvert prompt, hvert værktøjskald, hver færdig omgang og hver ventetid, og sender den hændelses detaljer til Walder kun på denne computer. Walder bruger dem til hundens humør og SESSIONS-linjen. Intet sendes andre steder hen. En dateret kopi af filen gemmes ved siden af først. Din Codex-indstillingsfil (config.toml) røres ikke.\n\nCodex kører dem først, når du har godkendt dem én gang ved at skrive /hooks i Codex. Det trin kan Walder ikke gøre for dig.',
+    'Dette skriver Walders fire poster til\n{path}\n\nDe kører ved hver prompt, hvert værktøjskald, hver færdig omgang og hver ventetid og sender hændelsen til Walder, kun på denne computer, inklusive din prompt og værktøjets input og output. Walder gemmer kun hændelsen, mappen og sessions-ID, til hundens humør og SESSIONER-linjen. Intet sendes andre steder hen. En dateret kopi af filen gemmes ved siden af først. Din Codex-indstillingsfil (config.toml) røres ikke.\n\nCodex kører dem først, når du har godkendt dem én gang ved at skrive /hooks i Codex. Det trin kan Walder ikke gøre for dig.',
   'hooks.offerLater': '\n\nDu kan gøre det senere fra Walders menu (Hooks ▸ Installer {tool}-hooks…).',
   'hooks.resultTitle': '{tool}-hooks',
   'hooks.backup': 'Den oprindelige fil blev kopieret til {path}.',

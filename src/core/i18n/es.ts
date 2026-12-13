@@ -178,13 +178,13 @@ export const es = {
   'hooks.question.update': '¿Actualizar los hooks de Walder para {tool}?',
   'hooks.question.remove': '¿Quitar los hooks de Walder para {tool}?',
   'hooks.claude.removeDetail':
-    'Esto quita las cuatro entradas de Walder de\n{path}\n\nNo se toca nada más del archivo, y antes se guarda a su lado una copia con fecha. Claude Code deja de avisar a Walder cuando termina una respuesta y, por lo demás, no cambia.',
+    'Esto quita las cuatro entradas de Walder de\n{path}\n\nNo se toca nada más del archivo, y antes se guarda a su lado una copia con fecha. Claude Code deja de enviar sus eventos a Walder y, por lo demás, no cambia.',
   'hooks.claude.installDetail':
-    'Esto escribe las cuatro entradas de Walder en\n{path}\n\nSe ejecutan en cada mensaje, cada llamada a una herramienta, cada respuesta terminada y cada espera, y pasan los detalles de ese evento solo a Walder en este equipo. Walder los usa para el ánimo del perro y la línea SESSIONS. No se envía nada a ningún otro sitio. Antes se guarda junto al archivo una copia con fecha.',
+    'Esto escribe las cuatro entradas de Walder en\n{path}\n\nSe ejecutan en cada prompt, cada llamada a una herramienta, cada respuesta terminada y cada espera, y pasan ese evento solo a Walder en este equipo, incluido tu prompt y la entrada y salida de la herramienta. Walder solo conserva el evento, la carpeta y el id de la sesión, para el ánimo del perro y la línea SESIONES. No se envía nada a ningún otro sitio. Antes se guarda junto al archivo una copia con fecha.',
   'hooks.codex.removeDetail':
-    'Esto quita las cuatro entradas de Walder de\n{path}\n\nNo se toca nada más del archivo, y antes se guarda a su lado una copia con fecha. Codex deja de avisar a Walder cuando termina un turno y, por lo demás, no cambia.',
+    'Esto quita las cuatro entradas de Walder de\n{path}\n\nNo se toca nada más del archivo, y antes se guarda a su lado una copia con fecha. Codex deja de enviar sus eventos a Walder y, por lo demás, no cambia.',
   'hooks.codex.installDetail':
-    'Esto escribe las cuatro entradas de Walder en\n{path}\n\nSe ejecutan en cada mensaje, cada llamada a una herramienta, cada turno terminado y cada espera, y pasan los detalles de ese evento solo a Walder en este equipo. Walder los usa para el ánimo del perro y la línea SESSIONS. No se envía nada a ningún otro sitio. Antes se guarda junto al archivo una copia con fecha. Tu archivo de ajustes de Codex (config.toml) no se toca.\n\nCodex solo las ejecuta después de que confíes en ellas una vez, escribiendo /hooks dentro de Codex. Walder no puede dar ese paso por ti.',
+    'Esto escribe las cuatro entradas de Walder en\n{path}\n\nSe ejecutan en cada prompt, cada llamada a una herramienta, cada turno terminado y cada espera, y pasan ese evento solo a Walder en este equipo, incluido tu prompt y la entrada y salida de la herramienta. Walder solo conserva el evento, la carpeta y el id de la sesión, para el ánimo del perro y la línea SESIONES. No se envía nada a ningún otro sitio. Antes se guarda junto al archivo una copia con fecha. Tu archivo de ajustes de Codex (config.toml) no se toca.\n\nCodex solo las ejecuta después de que confíes en ellas una vez, escribiendo /hooks dentro de Codex. Walder no puede dar ese paso por ti.',
   'hooks.offerLater': '\n\nPuedes hacerlo más tarde desde el menú de Walder (Hooks ▸ Instalar los hooks de {tool}…).',
   'hooks.resultTitle': 'Hooks de {tool}',
   'hooks.backup': 'El archivo original se ha copiado en {path}.',
