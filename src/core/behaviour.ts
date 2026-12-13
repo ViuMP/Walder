@@ -16,7 +16,7 @@
  * bookkeeping — one bark per threshold per window, window-rollover detection,
  * simultaneous crossings, the 12 s auto-dismiss — lives there and stays there.
  * What this class adds is arbitration with events the machine deliberately knows
- * nothing about (see the TODO at the end of `nudge.ts`).
+ * nothing about (see the note at the end of `nudge.ts`).
  *
  * **Fullscreen is owned here, not by the machine.** The machine used to carry
  * its own `setFullscreen`, but a sleep/wake decision that can only see barks

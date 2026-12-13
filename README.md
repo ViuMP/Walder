@@ -64,7 +64,7 @@ not bark.
 
 ## The Walder window
 
-<img src="assets/macos/window-overview.png" width="800" alt="The Walder window in the dark theme, on its Overview page. A rail on the left shows the dog, the name Walder, version 0.3.0, the pages Overview, Appearance, Alerts, Visibility, Usage, App and Advanced, and Connected. A preview shows the Large card beside the golden dog. Beside it, Your companion: Model with pictures of Walder and Yuna, Coat as six colour swatches, Size and Card size as Small, Medium and Large, and Apply changes and Revert. Along the bottom: Claude Connected, ChatGPT Connected, Cursor Not set up, Copilot Not set up, and Refresh now.">
+<img src="assets/macos/window-overview.png" width="800" alt="The Walder window in the dark theme, on its Overview page. A rail on the left shows the dog, the name Walder and its version number, the pages Overview, Appearance, Alerts, Visibility, Usage, App and Advanced, and Connected. A preview shows the Large card beside the golden dog. Beside it, Your companion: Model with pictures of Walder and Yuna, Coat as six colour swatches, Size and Card size as Small, Medium and Large, and Apply changes and Revert. Along the bottom: Claude Connected, ChatGPT Connected, Cursor Not set up, Copilot Not set up, and Refresh now.">
 
 **Overview and settings…** in the bone menu opens the Walder window. Starting Walder again while
 it runs opens it too. A rail on the left lists Overview and one page per group of settings, and
