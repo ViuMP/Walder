@@ -2567,7 +2567,7 @@ describe('a bubble at the top of a work area', () => {
       }
     }
     expect(yunaCoats).toBe(5);
-    // Literal, for Yuna, as on main a6b295e (the functions this reads differ
+    // Literal, for Yuna, as on main 7ec4fac (the functions this reads differ
     // from main's by the margin alone): lines for a two-line text at a top
     // edge, Small / Medium / Large by dpr 1, 1.25, 1.5, 2, 2.5. None at Small
     // on 125 % and 150 %, where she is drawn smaller than Small (the black
