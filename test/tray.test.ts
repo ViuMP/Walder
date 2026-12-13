@@ -878,6 +878,32 @@ describe('the usage half of the menu', () => {
     expect(labels[6]).toBe('  Not logged in — last check: HTTP 401 (12:03)');
   });
 
+  it('drops a rate-limited login line once the service is ok again', () => {
+    // The login is only checked again while a service is not ok, so under an
+    // ok header "Rate limited, retrying later" would promise a retry that never
+    // comes. Under a not-ok header it stays.
+    const at = new Date('2026-09-08T12:03:40').getTime();
+    createTray({
+      getOverlay: () => spyOverlay().overlay,
+      store: fakeStore(),
+      sheet,
+      onQuit: () => {},
+      getUsage: () => usageSnapshot({ status: 'ok' }, { status: 'rate-limited' }),
+      onRefreshNow: () => {},
+      getLastCheck: () => ({
+        loggedIn: false,
+        failed: true,
+        rateLimited: true,
+        detail: 'HTTP 429',
+        at
+      })
+    });
+
+    const labels = submenu('Accounts').map((entry) => String(entry.label ?? ''));
+    expect(labels[1]).toBe('Log in…');
+    expect(labels).toContain('  Rate limited, retrying later (checked 12:03)');
+  });
+
   it('never names the account in the Accounts menu', () => {
     // Walder knows which account is logged in and will not say: a menu bar is
     // read over the owner's shoulder, and "logged in" is the whole of what he
