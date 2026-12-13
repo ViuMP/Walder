@@ -6,7 +6,7 @@ names where the evidence is. History lives elsewhere: the dated overview this li
 is [`handoffs/OVERVIEW_2026-11-18.md`](handoffs/OVERVIEW_2026-11-18.md), and the finished 0.2.6
 roadmap is [`CODENOTCH_GAP_ANALYSIS.md`](CODENOTCH_GAP_ANALYSIS.md).
 
-Last updated 2026-12-13 (1.0 review added below; Walder 0.4.0, released 2026-11-21: PRs #36–#41; 0.4.1 prepared on `release-0.4.1`: the WindowServer port-leak fix and the removal of `get-windows`, not yet published; the full-screen card fix on `fix/fullscreen-card-mac`). Evidence paths are from the repo root.
+Last updated 2026-12-13 (1.0 review added below; Walder 0.4.0, released 2026-11-21: PRs #36–#41; 0.4.1 released: the WindowServer port-leak fix and the removal of `get-windows`; the full-screen card fix merged in PR #50). Evidence paths are from the repo root.
 
 ## Needs an on-screen check: Mac
 
@@ -125,7 +125,7 @@ Electron 45.3.4 (checked on the Mac 2026-11-19: `["en-US","da-DK"]`).
 
 - Handbook 0.4.0 pass done (2026-11-20). It states two things QA has not yet seen on screen: a wobbling pet does not move him (QA 2.1a) and the Intel build (untested, said so). If 2.1a fails, correct the Click row. `docs/handbook/build_walder.py`
 - Antigravity process-name check: write down the result once it is run. `docs/DECISIONS.md`
-- Unused code found by the 1.0 review: `src/core/shortcuts.ts:82` and `:133` (`SHORTCUT_PRESETS`, `shortcutPresetsFor`), `src/renderer/panel.html:10-98`, `src/core/nudge.ts:437` (`promote`, unused `_now`). Check each before removing.
+- Unused code found by the 1.0 review: `src/core/shortcuts.ts:82` and `:133` (`SHORTCUT_PRESETS`, `shortcutPresetsFor`, which the hide-shortcut fix above may need), `src/renderer/panel.html:10-98`, `src/core/nudge.ts:437` (`promote`, unused `_now`). Check each before removing.
 - Passes recorded in only one place, fixed items still listed, and duplicates between this file and `docs/QA-CHECKLIST.md`: one batch walks both files and merges them.
 
 ## Art
