@@ -9,7 +9,7 @@ Written from the code only, read-only, for the Windows session (`WINDOWS_SESSION
 
 **One correction to the task.** `DISCOVERY_RE` has nothing to do with Gemini. It is defined in `src/providers/endpoint-discovery.ts:37` and only remembers which ChatGPT quota URLs chatgpt.com calls during the login window. All of the Gemini/Antigravity code is in `src/providers/antigravity.ts`, and it is wired up in `src/main/provider-chains.ts:440-446`.
 
-## 1. How the macOS path works today (`src/providers/antigravity.ts`, checked on main 0474d00, version 0.3.0)
+## 1. How the macOS path works today (`src/providers/antigravity.ts`, checked on main d942b8a, version 0.3.0)
 
 Every child process is started with `execFile`, an absolute binary path and an argument list, never a shell. Timeout 2 s (`EXEC_TIMEOUT_MS`), output cap 64 KB. A non-zero exit counts as an empty answer, and stderr is thrown away.
 

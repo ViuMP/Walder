@@ -233,7 +233,7 @@ describe('the size vocabulary', () => {
     // credit-limit row (`CODEX_SPEND_LIMIT_LABEL` in `core/buckets.ts`) with a
     // list price configured. Built by the real formatter rather than typed as a
     // literal — a literal is how this test went on measuring the short value
-    // after 7ed4874 made Large print the counts as well. The figures are the
+    // after e49e774 made Large print the counts as well. The figures are the
     // live ones that commit was checked against: 2,732.6 of 1,200 credits at
     // 0.04 USD, so both money halves are at their full `$nnn.nn` width and the
     // counts at their widest.

@@ -51,7 +51,7 @@ minute bills at 10x, and the plan has 3,000 minutes a month.
 If you touched the artwork, the art checks are separate and also have to pass:
 
 ```sh
-python3 art/strips.py --report && node art/render.mjs && npm run sprites
+python3 art/strips.py --report && node art/render.mjs
 ```
 
 `npm run sprites` is not a test — it opens the gallery, and the artwork is

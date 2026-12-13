@@ -26,7 +26,7 @@ or hand-editing any source frame; its exact scope is in `docs/handoffs/CLAUDE_YU
 
 ## 2026-09-20 — P2 closed out: Cursor, Copilot, the Codex posture and sound, the live check
 
-Same day, after the P2 batch entry below. Cursor (5d00eb9) and Copilot (9b22182) became the third
+Same day, after the P2 batch entry below. Cursor (f4b6e10) and Copilot (8a6df12) became the third
 and fourth services through the four P2-1 registration rows; both parsers follow live `--keys`
 captures on Victor's own Mac, and Cursor's live shape differed from every public tracker's
 documentation, which is why the rule "capture before parser" exists. Gemini is parked: Gemini CLI
@@ -493,10 +493,10 @@ Written by the orchestrator (Fable) after auditing each builder + reviewer pass.
 - **M1b art revision** (coat tones lighter, calm neutral face, ear stripes, distinct expressions, belly band): `art/` is
   in a PARTIAL state — the base was remapped, "the other authored poses were never remapped". Do NOT trust
   `art/out/` or `art/walder.json` until the revision is re-run from the brief (README + frames.mjs). Last good
-  committed art = v2 (dark/orange, open-mouth face) at commit e089236.
+  committed art = v2 (dark/orange, open-mouth face) at commit 496b1a6.
 - **M2+M6 sheet wiring / gallery / icons / packaging / README**: `src/`, `scripts/`, `electron-builder.yml` have
   PARTIAL uncommitted edits (sync-sheet + tests were being written). Either finish from the brief or `git checkout .`
-  and re-run. Tests may not pass in this state — last green commit is e089236 (789 tests).
+  and re-run. Tests may not pass in this state — last green commit is 496b1a6 (789 tests).
 - Resume order: (1) re-run the M1b art revision brief → Fable visual check at 2x → design canvas v2 for Victor →
   (2) finish M2+M6 → reviewer → QA checklist → installers for Victor.
 
@@ -1237,7 +1237,7 @@ unchanged. `Bucket.kind` is absent for an ordinary window, so an untouched branc
 
 ### 2026-09-10 — W3 fix round (same worktree, branch `w3-data`)
 
-`git merge main` first (main = `25425d9`: Stage I's fix round and W2's card model). Three conflicts, all
+`git merge main` first (main = `681cf31`: Stage I's fix round and W2's card model). Three conflicts, all
 append-vs-append except the README paragraph, which was genuinely overlapping prose and was rewritten rather
 than concatenated. Baseline after the merge: **1476 tests green**. Six items then fixed in place.
 **Tests 1476 → 1510** (`npm run typecheck`, `npx vitest run`, `npm run build` all green).

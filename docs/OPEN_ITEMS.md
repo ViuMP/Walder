@@ -6,7 +6,7 @@ names where the evidence is. History lives elsewhere: the dated overview this li
 is [`handoffs/OVERVIEW_2026-11-18.md`](handoffs/OVERVIEW_2026-11-18.md), and the finished 0.2.6
 roadmap is [`CODENOTCH_GAP_ANALYSIS.md`](CODENOTCH_GAP_ANALYSIS.md).
 
-Last updated 2026-11-30 (Walder 0.4.0, released 2026-11-21: PRs #36–#41; 0.4.1 prepared on `release-0.4.1`: the WindowServer port-leak fix and the removal of `get-windows`, not yet published; the full-screen card fix on `fix/fullscreen-card-mac`). Evidence paths are from the repo root.
+Last updated 2026-12-13 (1.0 review added below; Walder 0.4.0, released 2026-11-21: PRs #36–#41; 0.4.1 released: the WindowServer port-leak fix and the removal of `get-windows`; the full-screen card fix merged in PR #50). Evidence paths are from the repo root.
 
 ## Needs an on-screen check: Mac
 
@@ -37,14 +37,12 @@ The macOS fullscreen watch now reads one long-lived `osascript` helper instead o
 Not run yet (the session can, no Victor needed):
 
 - QA 3.16 under Rosetta: the x64 build pre-fills Apple Silicon (needs Rosetta, Victor's call).
-- 0.3.0 installed over 0.2.9 (the Mac mini never had 0.2.9; needs a Mac that did, or installing 0.2.9 first). `docs/QA-CHECKLIST.md` §8
 - 10.4 Automatic following an OS theme switch (a system setting: Victor flips it), 10.5, 9.15c and 9.19 (hours long), 6.12e, 3.3b lying, 7.2a Codex half and 7.18 (need Codex hooks installed and trusted). `docs/QA-CHECKLIST.md`
 - Chrome toolbar fullscreen: `npm run probe:fullscreen` with Always Show Toolbar on, with and without the bookmarks bar (Chrome is not on the Mac mini). `docs/handoffs/RECHECK_2026-11-18.md` b
 - The Antigravity process-name one-liner (Antigravity is not on the Mac mini). `docs/DECISIONS.md`
 - The 4.8 stale marker after a short sleep (needs the Mac asleep; Victor at the Mac). `docs/handoffs/QA_0.2.8_MAC_RECHECK.md`
-- macOS 13 and 14 are claimed but never tested (the Macs run macOS 27). `INSTALL.md`
 
-Found by the Mac QA and fixed on `qa-2026-11-19` (2026-11-20); seen on the Mac mini the same day: coat names in every language (German needed soft hyphens, `818276c`); the Hindi up-to-date notice on one line at Small (12.4; the update-available notice could not be produced, and the Hindi width on Windows, Nirmala UI, was never measured); the Overview's Refresh row and its status line in every language (10.8); ⌘W closes the Walder window (11.3; never tried on Russian/Greek layouts, nor ⌘Z on AZERTY). Still open: German with all five services "not set up" still scrolls 38 px (the list needs two rows).
+Found by the Mac QA and fixed on `qa-2026-11-19` (2026-11-20); seen on the Mac mini the same day: coat names in every language (German needed soft hyphens, `8660727`); the Hindi up-to-date notice on one line at Small (12.4; the update-available notice could not be produced, and the Hindi width on Windows, Nirmala UI, was never measured); the Overview's Refresh row and its status line in every language (10.8); ⌘W closes the Walder window (11.3; never tried on Russian/Greek layouts, nor ⌘Z on AZERTY). Still open: German with all five services "not set up" still scrolls 38 px (the list needs two rows).
 
 ## Needs an on-screen check: Windows
 
@@ -71,12 +69,24 @@ Found by the Windows session 2026-11-19, fixed on `qa-2026-11-19` and passed on 
 Needs Victor at the PC (the session may not change Windows settings or sign in):
 
 - 125 %: the display-scale change with Walder running, then a drag (seen 2026-11-19 on a build before the `moveTo` fix, PR #32), and 3.3b at 125 %. `src/main/overlay-window.ts`
-- Narrator rows 11.2 and 11.3; Cursor with a signed-in account; Windows 10 (claimed in INSTALL.md, never tested). 
+- Narrator rows 11.2 and 11.3; Cursor with a signed-in account.
 - Never seen: M3 on mixed-scale monitors, W6 on a second monitor, a real browser's F11 or video fullscreen, the zero-cap row before the first poll, the stale line of 4.7a. `docs/handoffs/WINDOWS_AUDIT_2026-11_REPORT.md`
 - PC tidied 2026-11-19 (13 worktrees, the stash and 15 old branches removed; each checked first; the saved patches were then judged shipped, superseded or abandoned, the one live fix landed as PR #34, and `pc-wip-2026-11` was deleted on 2026-11-19. A last zip of it is in the PC's `Walder-qa\2026-11-18-win\pc-wip-2026-11.zip`, safe to delete). Left for Victor: the Node.js firewall block rule made by Cancel on 2026-11-18; 30 stale folders in the PC checkout's `.git\worktrees` that git cannot delete because an ACL (apparently set by Codex's sandbox) denies it, harmless; Antigravity stays for Gemini. `docs/handoffs/WINDOWS_SESSION_2026-11_REPORT.md` §7
 - **Windows installer after the `get-windows` removal** (new, 2026-11-29): the installer is now built from the single top-level `files` list (no `win` ▸ `files`; `get-windows` and its compiler are no longer in the tree). Install it on the PC and confirm it starts, the dog sleeps over a fullscreen video and wakes (the PowerShell helper is unchanged, but the package around it was rebuilt differently), and `resources\fullscreen-win.ps1` is present. `electron-builder.yml` ▸ `# ONE LIST`; `scripts/check-asar.ts`
 
 ## Fixes
+
+Found by the 2026-12 1.0 review (nothing here is fixed yet):
+
+- **Start-up error leaves an invisible app:** an exception during start-up (for example a locked settings file) keeps the process alive with no dog and no error box, and it holds the single-instance lock. `src/main/index.ts` ▸ `start()` (call at the bottom) and the `uncaughtException` handler near the top.
+- **Hide shortcut accepts system combinations:** Ctrl+C and Cmd+Q can be bound. Decision: refuse them (vetted presets only, `docs/DECISIONS.md`). `src/core/shortcuts.ts` ▸ `looksLikeAccelerator`
+- **HTTP 429 shows "Not logged in":** claude.ai and chatgpt.com rate limits are shown as signed out. `src/providers/chatgpt-web.ts` ▸ the `HTTP` detail in `remember(false, …)`, `src/providers/claude-web.ts` (the `HTTP` detail with `final: true`), `src/core/last-check.ts` ▸ `lastCheck.notLoggedIn`
+- **Electron 45.3.4 to 45.7.0:** a patch update on the same major version.
+- **Window frame and move CPU:** the window widens for one frame for some bubbles, and "zzz" changes its height; the macOS move filter uses about 4.8 % of a core. Fix both before 1.0.
+- **Hook install dialog undersells what hooks send:** the hooks fire on every prompt and tool call and pass the whole event to Walder. About 14 strings in 7 languages. `src/core/i18n/en.ts` ▸ `hooks.*.installDetail`
+- **`npm run release` can upload a leftover older installer of the same version.** `scripts/publish-release.ts` ▸ `releaseAssets`
+- Smaller: wrong facing and lost spot when saving after a drag fails (`src/main/overlay-window.ts` ▸ `remember(dropped)`); the settings control snaps back next to "Not saved" (`src/main/settings.ts` ▸ `saved = false`); Windows log rotation with a held `walder.log` (`src/main/log-file.ts` ▸ `renameSync`); a byte-order mark in the settings file sets the language for one launch (`src/main/language-boot.ts:31`); the bone menu shows a shortcut that another app owns (`src/main/tray.ts` ▸ `shortcutStatus`); zh-HK and zh-MO get English (`src/core/i18n/index.ts` ▸ the `split('-')` lookup); a `settings.json.walder-tmp-<pid>` file left after a failed hook install on a full disk (`src/main/claude-hooks.ts` ▸ `writeFile(tempPath`).
+- **`CLAUDE_CONFIG_DIR` is not read:** users who moved Claude Code's config folder may see no Claude usage.
 
 Merged with `fixes-0.3.2` (PR #36, 2026-11-19; their QA rows are above): the
 top-edge round trip, the ink clamp (in part), the SESSIONS cap, the two token rows, the card over
@@ -95,7 +105,7 @@ picomatch exclusion, `dist:win`/`dist:mac` output override, the doubled Launch a
 - One-frame glitches when a bubble widens or narrows the window at Small (Mac 2026-11-20, QA 5.9i, 17–35 ms each, frame captures in `~/Walder-qa/2026-11-20-mac/5.9i/`): on the widen, the dog or the bubble drawn 13 px off and cut at the old window's edge; on the clear, the bubble redrawn wrapped in the narrowed window (the arrival bug mirrored; fixed 2026-11-20: the clear is sent before the window narrows, to be re-seen on screen); after a pet, the dog 5 px left for one frame. Window geometry and paint are out of step for one compositor frame. Removed 2026-11-20 by the side hold (Victor: 216 px a side): a bark no longer resizes the window, to be re-seen on the Mac and the PC (QA 5.9i, with idle CPU and a lie bark). Residuals: the diagnostics and dev notices and the first-launch hellos still widen once (one frame), the `…zzz` over a sleeping dog still changes the height, a launch at home now creates the window 200 px past the screen edge (checked on the Mac, not yet on Windows), the hold's wider forwarded area cost 12.5 % of a core with the pointer beside him on the PC (2026-11-20; cut by the move filter, to be measured on the PC and the Mac: next item), and a dog flush with the top of a display beside one that reaches higher has a held window that overlaps the neighbour more: main reckons him on his own display (`displayOf`, tested), but Windows may draw him at the neighbour's scale (reckoned, not seen; QA 5.9i). A hook beat of the introduction still queued (behind a bark) is not withdrawn by an install, and `offerHooksOnFirstLaunch` does not re-read the hook file, so its dialog can offer an install already done (predates 2026-11-20). `src/main/index.ts`
 - Move filter (2026-11-20, shipped in 0.4.0 on Victor's call: "Yes, ship it"). Measured: Windows at 100 % circling beside him 2.6–2.7 % of a core against main's 2.32, parked beside 1.56 against 1.47; Mac with a fast pointer (125 Hz) beside him 4.8 % against main's 1.3, every other case at main's level. The residual is the main process receiving each move macOS hands it, which no setting can stop (bare-app spike S0: +2.2 %). Unit check passed at 1x (Mac mini), 100 % (PC) and Retina 2x (MacBook Pro, 2026-11-21). Flick-click: 10/10 Mac, 12/12 Windows when the click comes 17 ms or more after the flick; a click within about 10 ms passed through twice on Windows. Not checked: Windows 125 %. `src/main/overlay-window.ts`; `~/Walder-qa/2026-11-20-mac/mf-21d59f6/`
 - Later, only if the Mac residual is noticed: the two-window split (a dog window as on `main`, a fixed bubble window), which needs a full frame-capture round for the bubble and dog staying in step (sleep frames bake the bubble in). `docs/DECISIONS.md` (move filter row)
-- Unexplained on d019c58 (Windows, 2026-11-20): one flick-click passed through him although `hit:set true` was logged 9 ms before the click. Gone with the gate if the flick-click ×10 passes; if it recurs on `main` or this build, log `before-mouse-event` `mouseDown` to see whether the press reached the window. `src/main/overlay-window.ts` ▸ `setIgnore`
+- Unexplained on 8cee4bb (Windows, 2026-11-20): one flick-click passed through him although `hit:set true` was logged 9 ms before the click. Gone with the gate if the flick-click ×10 passes; if it recurs on `main` or this build, log `before-mouse-event` `mouseDown` to see whether the press reached the window. `src/main/overlay-window.ts` ▸ `setIgnore`
 - Linux hook dialogs are still parentless (Linux is not a target). `src/main/dialog-host.ts`
 - The Intel Mac download shipped in 0.4.0 (`Walder-mac-x64.dmg`) marked "not yet tested on Intel hardware"; never run on an Intel Mac (QA 8.1a; the Mac mini has no Rosetta). Watch for Intel testers' reports. `electron-builder.yml`
 
@@ -115,7 +125,8 @@ Electron 45.3.4 (checked on the Mac 2026-11-19: `["en-US","da-DK"]`).
 
 - Handbook 0.4.0 pass done (2026-11-20). It states two things QA has not yet seen on screen: a wobbling pet does not move him (QA 2.1a) and the Intel build (untested, said so). If 2.1a fails, correct the Click row. `docs/handbook/build_walder.py`
 - Antigravity process-name check: write down the result once it is run. `docs/DECISIONS.md`
-- Windows signing has no plan written down (only macOS is in `docs/signing.md`). `docs/signing.md`
+- Unused code found by the 1.0 review: `src/core/shortcuts.ts:82` and `:133` (`SHORTCUT_PRESETS`, `shortcutPresetsFor`, which the hide-shortcut fix above may need), `src/renderer/panel.html:10-98`, `src/core/nudge.ts:437` (`promote`, unused `_now`). Check each before removing.
+- Passes recorded in only one place, fixed items still listed, and duplicates between this file and `docs/QA-CHECKLIST.md`: one batch walks both files and merges them.
 
 ## Art
 
@@ -123,12 +134,14 @@ Electron 45.3.4 (checked on the Mac 2026-11-19: `["en-US","da-DK"]`).
 
 ## Decisions waiting on Victor
 
+Settled 2026-12-13: macOS and Windows builds ship **unsigned**, and INSTALL.md carries the Open Anyway and SmartScreen steps (`docs/DECISIONS.md`). Accepted limits: the out-of-date-hooks bubble can lose its one slot, and the three written ChatGPT error behaviours stay as they are. The "0.3.0 installed over 0.2.9" QA row is dropped. The six-hour rows 9.15c and 9.19 run once, on the release candidate.
+
 Settled 2026-11-19: no `sit` pose (waiting keeps the head-tilt); keep the `decor-anchor-sheet` test
 fixture; add a linter (Biome, `npm run lint`; typescript-eslint does not support TypeScript 7); the handbook is published on GitHub Pages and kept current
 automatically; `docs/release-repo/` keeps its name; the ink clamp stays, with Yuna's top-edge
 bubble fixed. Settled 2026-11-20: the gap under the menu bar and the dachshund's Small trade stay as they are; a flush side now comes home after a size round trip, and out-of-date hooks get one bubble per Walder version (QA 3.3d, 7.2b).
 
-- **ChatGPT chat limits** (waits, Victor 2026-11-19): nothing readable exposes remaining chat messages today. OpenAI reportedly merges ChatGPT and Codex into one allowance in December 2026; then check whether `wham/usage` moves with chat and relabel the Codex rows. `docs/handoffs/CHATGPT_LIMITS_2026-11-18.md`
+- **ChatGPT chat limits** (waits, Victor 2026-11-19): nothing readable exposes remaining chat messages today. OpenAI reportedly merges ChatGPT and Codex into one allowance in December 2026; then read the live `wham/usage` shape once and relabel the Codex rows in OpenAI's own wording. `docs/handoffs/CHATGPT_LIMITS_2026-11-18.md`
 
 ## Waiting on Victor (setup)
 

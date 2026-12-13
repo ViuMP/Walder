@@ -2,15 +2,17 @@
 
 ## What you need
 
-**macOS:** Apple Silicon or Intel, macOS 13 (Ventura) or newer. The Intel build has not yet been
-tried on an Intel Mac. macOS 13 is the
-lowest version Electron 45 runs on; the developers use macOS 27.
+**macOS:** tested on Apple Silicon Macs with macOS 27. macOS 13 (Ventura) or newer and Intel
+Macs should work (macOS 13 is the lowest version Electron 45 runs on) but have not been tested.
+If something does not work, please [open an issue](https://github.com/ViuMP/Walder/issues/new).
 
-**Windows:** Windows 10 or 11, 64-bit. Tested on one Windows 11 PC at 100 % and 125 % display
-scaling. Not yet tested on a second monitor.
+**Windows:** tested on Windows 11, 64-bit, on one PC at 100 % display scaling, and partly at
+125 % (a few position checks are still open). Not yet tested on a second monitor. Windows 10 has
+not been tested and is out of Microsoft support since October 2025.
 
+Neither installer is signed with a paid certificate, so the first launch shows a warning: the
+steps are under [macOS](#macos) (Open Anyway) and [Windows](#windows) (SmartScreen), right below.
 Both installers are on the [latest release](https://github.com/ViuMP/Walder/releases/latest).
-Neither is signed with a paid certificate, so each operating system warns you once.
 
 ## macOS
 

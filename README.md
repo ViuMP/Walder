@@ -64,7 +64,7 @@ not bark.
 
 ## The Walder window
 
-<img src="assets/macos/window-overview.png" width="800" alt="The Walder window in the dark theme, on its Overview page. A rail on the left shows the dog, the name Walder, version 0.3.0, the pages Overview, Appearance, Alerts, Visibility, Usage, App and Advanced, and Connected. A preview shows the Large card beside the golden dog. Beside it, Your companion: Model with pictures of Walder and Yuna, Coat as six colour swatches, Size and Card size as Small, Medium and Large, and Apply changes and Revert. Along the bottom: Claude Connected, ChatGPT Connected, Cursor Not set up, Copilot Not set up, and Refresh now.">
+<img src="assets/macos/window-overview.png" width="800" alt="The Walder window in the dark theme, on its Overview page. A rail on the left shows the dog, the name Walder and its version number, the pages Overview, Appearance, Alerts, Visibility, Usage, App and Advanced, and Connected. A preview shows the Large card beside the golden dog. Beside it, Your companion: Model with pictures of Walder and Yuna, Coat as six colour swatches, Size and Card size as Small, Medium and Large, and Apply changes and Revert. Along the bottom: Claude Connected, ChatGPT Connected, Cursor Not set up, Copilot Not set up, and Refresh now.">
 
 **Overview and settings…** in the bone menu opens the Walder window. Starting Walder again while
 it runs opens it too. A rail on the left lists Overview and one page per group of settings, and
@@ -124,13 +124,17 @@ alerts, Preview before you apply, the hover card editor, the light theme and the
 
 ## Install
 
-**macOS** (13 or newer). Apple Silicon (Apple menu ▸ About This Mac shows an "Apple M…" chip):
+Walder is not signed with a paid certificate, so the first launch shows a warning on both
+systems. The steps to open it are in INSTALL.md: [macOS](INSTALL.md#macos) (Open Anyway) and
+[Windows](INSTALL.md#windows) (SmartScreen).
+
+**macOS** (tested on Apple Silicon with macOS 27; macOS 13 or newer and Intel Macs should work but are untested, please [open an issue](https://github.com/ViuMP/Walder/issues/new)). Apple Silicon (Apple menu ▸ About This Mac shows an "Apple M…" chip):
 
 ```bash
 curl -L -o ~/Downloads/Walder-mac-arm64.dmg https://github.com/ViuMP/Walder/releases/latest/download/Walder-mac-arm64.dmg && open ~/Downloads/Walder-mac-arm64.dmg
 ```
 
-Intel Mac (About This Mac shows an "Intel" processor). This build has not yet been tried on an
+Intel Mac (About This Mac shows an "Intel" processor). This build has not been tried on an
 Intel Mac:
 
 ```bash
@@ -140,18 +144,18 @@ curl -L -o ~/Downloads/Walder-mac-x64.dmg https://github.com/ViuMP/Walder/releas
 Drag **Walder.app** into **Applications** and open it. When macOS blocks it, click **Done**, then
 **System Settings ▸ Privacy & Security ▸ Open Anyway**.
 
-**Windows** (10 or 11, 64-bit), in PowerShell:
+**Windows** (tested on Windows 11, 64-bit), in PowerShell:
 
 ```powershell
 Invoke-WebRequest https://github.com/ViuMP/Walder/releases/latest/download/Walder-win-x64.exe -OutFile "$env:USERPROFILE\Downloads\Walder-win-x64.exe"; Start-Process "$env:USERPROFILE\Downloads\Walder-win-x64.exe"
 ```
 
 When SmartScreen warns you, click **More info**, then **Run anyway**. Tested on one Windows 11 PC
-at 100 % and 125 % scaling, not yet on a second monitor.
+at 100 % scaling and partly at 125 %, not yet on a second monitor.
 
-The installers are not signed with a paid certificate, so each system warns you once.
 [INSTALL.md](INSTALL.md) has every step, the first run, updating, uninstalling and building from
-source. The [handbook](https://viump.github.io/Walder/) covers the first five minutes of setup
+source. If something goes wrong (no dog, no card, a login that will not stick),
+[docs/troubleshooting.md](docs/troubleshooting.md) has the fixes. The [handbook](https://viump.github.io/Walder/) covers the first five minutes of setup
 and every face, wiggle and bubble he has.
 
 ## Settings reference
@@ -211,7 +215,8 @@ Turn on **Hide when idle** in the bone menu, or press its shortcut (Control+Comm
 Alt+Shift+W on Windows). He comes back when he has something to say.
 
 **Where is the dog?**
-Bone menu ▸ **Reset position** puts him back in the bottom-right corner of your main screen.
+Bone menu ▸ **Reset position** puts him back in the bottom-right corner of your main screen. If he is
+not on any screen, see [docs/troubleshooting.md](docs/troubleshooting.md).
 
 **Does it speak my language?**
 English, Danish, Simplified Chinese, Hindi, Spanish, French and German, chosen under App ▸ Language. The
@@ -224,5 +229,5 @@ mode stops the animation, but nobody has run VoiceOver or Narrator through the W
 
 ## License
 
-The code is MIT: see [LICENSE](LICENSE). The dog and the other artwork are not. They are the
-author's own illustration, all rights reserved, under [art/LICENSE](art/LICENSE).
+The code is MIT: see [LICENSE](LICENSE). The dog and the other artwork are not. They were made
+by the author through AI image generation and tweaking, all rights reserved, under [art/LICENSE](art/LICENSE).

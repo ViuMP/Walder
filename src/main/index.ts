@@ -202,8 +202,8 @@ let intro: Array<() => void> = [];
 /**
  * Start writing the log file, before anything else can have something to say.
  *
- * `app.getPath('logs')` is the OS's own place for this — `~/Library/Logs/Walder`
- * on macOS, `%APPDATA%\Walder\logs` on Windows — so an owner asked for "the log
+ * `app.getPath('logs')` is the OS's own place for this — `~/Library/Logs/walder`
+ * on macOS, `%APPDATA%\walder\logs` on Windows — so an owner asked for "the log
  * file" can be told a location that is the same on every machine. It must be
  * called after `whenReady`, like every other `getPath`.
  *

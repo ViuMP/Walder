@@ -5,7 +5,7 @@ for OWNER items only. Windows 11, one 1920 × 1200 display, at 100 % (the PC's s
 shown), then at 125 % for the drag, the tray menu and Gemini (§4a). Evidence (PNGs, logs) is on the PC in
 `%USERPROFILE%\Walder-qa\2026-11-18-win\`. No usage value is quoted here.
 
-Branch: `win-session-2026-11-18`, off `main` at 036bdec, pushed. It holds three subagent branches
+Branch: `win-session-2026-11-18`, off `main` at ee605a5, pushed. It holds three subagent branches
 merged with `--no-ff` (`win-narrow-preview`, `win-drag-grow`, `win-gemini`) and two direct commits.
 
 ## 1. What the PC held, now saved
@@ -27,7 +27,7 @@ Nothing was dropped or removed; see §7.
 
 | tree | npm ci | typecheck | test | build |
 |---|---|---|---|---|
-| `main` 036bdec | 0 | 0 | 0 | 0 |
+| `main` ee605a5 | 0 | 0 | 0 | 0 |
 | `win-session-2026-11-18` after the merges | — | 0 | 0 | 0 |
 
 Each subagent branch passed the same three gates on its own before the merge. `npm run dist:win`
@@ -38,10 +38,10 @@ asked for: `scripts/dist-win.ts` drops its arguments (§6).
 
 | # | fault | root cause | fix | test | on screen |
 |---|---|---|---|---|---|
-| 1 | **125 % drag: the window grows on every step** (audit §10.3, §11) | Confirmed at 125 % by a probe (§4a); written at `moveTo`: Electron's `setPosition` re-applies the size the window reports; on Windows that size comes from `ScreenToDIPRect`, whose enclosing-rect rounding at a fractional scale adds a DIP when the physical origin is not on the scale grid, and every `setPosition` re-applies it — so one per pointer event accumulates. Exact at 100 %. | 077330f: `moveTo` is the only way the overlay moves — one `setBounds` restating the size main last *asked* for; all five `setPosition` calls gone; `settleFor`/`insideEitherSize` for correcting moves of a window granted larger than asked | 4 new tests (a fake whose read-back grows by 1 DIP per read; fails before, passes after) plus the old patch's suites; 253/253 in the file | **100 %:** window 230 × 120 through 120- and 150-step drags; he follows the pointer (−994, +249 for −1000, +250) and slides along the right edge. **125 %: pass** (§4a) |
-| 2 | Space on a Show-in-overview switch toggled it once, the next Space scrolled the page | `renderSettings` restores focus by element id after each save; the per-service switches and the credit price's amount and currency fields had no id | bef4a58: ids on all of them | `settings-focus-ids.test.ts` (fails before, passes after) | focus stays on the switch through two toggles |
-| 3 | **Row 10.7:** at the minimum width (440 px) the hover-card Live preview ran off its frame (percentages cut, sideways page scroll), and the Overview squeezed the card to ~110 px beside the dog | the painter pins the card to its true width and nothing narrowed or scaled the Live preview; `placeCard` set `maxWidth` to the room left of the dog | 69ad475: `previewScale` (core) + ResizeObserver; both previews are laid out at their true size and scaled whole with `transform`; scale exactly 1 at the default width with the Medium dog | `preview-scale.test.ts`, `narrow-preview-markup.test.ts` | both previews whole at 440 px, no sideways scroll. Side effect, in DECISIONS: a Large dog with a Large card at 1140 px now scales to ~0.93 instead of squeezing the card |
-| 4 | **Gemini on Windows** always said "Antigravity is not running" | the provider ran `/usr/bin/pgrep`, `ps`, `lsof` and looked for `language_server_macos_arm` | 0ec217c: one fixed PowerShell call (absolute path, no values interpolated) finds `language_server.exe` by exact path suffix `\antigravity\resources\bin\language_server.exe`, own session only, then its csrf token and listening ports; macOS path unchanged | 25 Windows tests failed before, 43/43 after | discovery finds the server and both ports; the card now says "Antigravity is running but its language server did not answer" (not signed in). signed in, `ok via antigravity` after a second fix, 808b6a0 (§4a) |
+| 1 | **125 % drag: the window grows on every step** (audit §10.3, §11) | Confirmed at 125 % by a probe (§4a); written at `moveTo`: Electron's `setPosition` re-applies the size the window reports; on Windows that size comes from `ScreenToDIPRect`, whose enclosing-rect rounding at a fractional scale adds a DIP when the physical origin is not on the scale grid, and every `setPosition` re-applies it — so one per pointer event accumulates. Exact at 100 %. | 93b80ef: `moveTo` is the only way the overlay moves — one `setBounds` restating the size main last *asked* for; all five `setPosition` calls gone; `settleFor`/`insideEitherSize` for correcting moves of a window granted larger than asked | 4 new tests (a fake whose read-back grows by 1 DIP per read; fails before, passes after) plus the old patch's suites; 253/253 in the file | **100 %:** window 230 × 120 through 120- and 150-step drags; he follows the pointer (−994, +249 for −1000, +250) and slides along the right edge. **125 %: pass** (§4a) |
+| 2 | Space on a Show-in-overview switch toggled it once, the next Space scrolled the page | `renderSettings` restores focus by element id after each save; the per-service switches and the credit price's amount and currency fields had no id | fd1c8af: ids on all of them | `settings-focus-ids.test.ts` (fails before, passes after) | focus stays on the switch through two toggles |
+| 3 | **Row 10.7:** at the minimum width (440 px) the hover-card Live preview ran off its frame (percentages cut, sideways page scroll), and the Overview squeezed the card to ~110 px beside the dog | the painter pins the card to its true width and nothing narrowed or scaled the Live preview; `placeCard` set `maxWidth` to the room left of the dog | 9a41eb0: `previewScale` (core) + ResizeObserver; both previews are laid out at their true size and scaled whole with `transform`; scale exactly 1 at the default width with the Medium dog | `preview-scale.test.ts`, `narrow-preview-markup.test.ts` | both previews whole at 440 px, no sideways scroll. Side effect, in DECISIONS: a Large dog with a Large card at 1140 px now scales to ~0.93 instead of squeezing the card |
+| 4 | **Gemini on Windows** always said "Antigravity is not running" | the provider ran `/usr/bin/pgrep`, `ps`, `lsof` and looked for `language_server_macos_arm` | 5eb2ac8: one fixed PowerShell call (absolute path, no values interpolated) finds `language_server.exe` by exact path suffix `\antigravity\resources\bin\language_server.exe`, own session only, then its csrf token and listening ports; macOS path unchanged | 25 Windows tests failed before, 43/43 after | discovery finds the server and both ports; the card now says "Antigravity is running but its language server did not answer" (not signed in). signed in, `ok via antigravity` after a second fix, d6e87ca (§4a) |
 
 ## 4. On screen, 100 %
 
@@ -64,7 +64,7 @@ result with this date.
 | 9.19 | startup part pass; six-hourly part not waited for |
 | 7.15a | pass (installed, scripted hooks) |
 | Hooks ▸ Install / Remove with Notepad focused (brief step 4) | pass: each dialog opened in front and took focus; Remove defaults to Cancel; Cancel pressed; `~/.claude/settings.json` and `~/.codex/hooks.json` unchanged by hash |
-| README screenshots (brief step 2) | done: ten images in `assets/windows/` (3824d04) with the macOS sample numbers, an "On Windows" README section and alt text for every image in `assets/windows/README.md`. Made from the dev build with a scratch inject that was never committed; the Sessions line was hidden by the same scratch because it shows a local path |
+| README screenshots (brief step 2) | done: ten images in `assets/windows/` (2bd2a6e) with the macOS sample numbers, an "On Windows" README section and alt text for every image in `assets/windows/README.md`. Made from the dev build with a scratch inject that was never committed; the Sessions line was hidden by the same scratch because it shows a local path |
 
 ### 4a. At 125 % (2026-11-19, after Victor switched the scale; taskbar shown, DPI 120)
 
@@ -73,7 +73,7 @@ result with this date.
 | **Root cause of §3 #1** (`tools\probe-grow\main.cjs`, Electron 45.3.4) | **confirmed.** A frameless non-resizable window asked for 88 × 120 DIP: after 1, 10 and 20 `setPosition` moves it read 96 × 128, 105 × 140 and 116 × 153 DIP; the same moves made with `setBounds` at the asked size stayed at 88–89 × 121 (the constant 1 DIP grant, never accumulating) |
 | **Drag with the fix** (dev build) | **pass.** Window 348 × 150 physical px through 150, 100 and 150 steps; a 250 px horizontal drag moved him 247 px right with no vertical change (before: 45 DIP down and an oversized window); a drag past the top-left corner left him flush in the corner, no gap |
 | **Tray menu at 125 %** (installed local 0.3.0) | **pass.** It fits on the screen whole, Restart and Quit included, no scroll arrow (0.2.9 needed one) |
-| **Gemini with Antigravity signed in** | first **fail**: polls read "not running" although Antigravity ran. Cause: the PowerShell discovery took 1.8–1.9 s on four of four runs, at the 2 s limit shared with the macOS tools. Fixed in 808b6a0 (Windows gets 8 s, `execTimeoutFor`, `test/antigravity-timeout.test.ts` fails before, passes after); then `poll gemini: ok via antigravity (2 buckets)` and the card shows a Gemini section |
+| **Gemini with Antigravity signed in** | first **fail**: polls read "not running" although Antigravity ran. Cause: the PowerShell discovery took 1.8–1.9 s on four of four runs, at the 2 s limit shared with the macOS tools. Fixed in d6e87ca (Windows gets 8 s, `execTimeoutFor`, `test/antigravity-timeout.test.ts` fails before, passes after); then `poll gemini: ok via antigravity (2 buckets)` and the card shows a Gemini section |
 | **Window rows 10.1–10.7** (dev build; 10.6 on the installed build) | **pass**: rail by click and keyboard; preview, Revert, close discards, Apply onto the desktop dog; Light and Dark; hover card drag, Alt+Down, a line off, Apply, Restore default layout; Restart gives one new process with the dog in place; at the minimum width (440 DIP = 551 px) both previews whole and no sideways scroll |
 
 One slip: a Shift+Tab test moved focus into the Alerts page and Space switched Notify when hidden on in
@@ -121,7 +121,7 @@ the backup afterwards.
    - local branches `qa-fix1`–`qa-fix13`, `qa-loop-win`, `qa-win-tests`, `fix-dist-win-on-windows`;
    - the Windows Firewall block rule for Node.js that Cancel created (Victor's choice, 2026-11-18);
    - Antigravity (`%LOCALAPPDATA%\Programs\antigravity` and `Antigravity IDE`) if not wanted.
-6. The installed Walder is now the locally built **0.3.0** (from main 036bdec), not 0.2.9. Settings are
+6. The installed Walder is now the locally built **0.3.0** (from main ee605a5), not 0.2.9. Settings are
    as Victor had them (checked key by key against the backup; only runtime state and two new 0.3.0
    defaults differ). Backup: `Walder-qa\2026-11-18-win\backup\appdata-walder.zip`.
 

@@ -9,19 +9,19 @@ Mac mini (arm64), macOS 27.2.1, one 1920 × 1080 display at 1×, Dock at the bot
 | Build | What | Gate |
 | --- | --- | --- |
 | Published 0.3.0 | the v0.3.0 release dmg, fresh install (no 0.2.9 had ever been on this Mac) | – |
-| main 4b486db | `dist:mac` into the evidence folder, installed over 0.3.0 | green, 3590 tests |
-| mac-qa 36f1a26 | + focus return | green, 3610 tests |
-| qa-2026-11-19 653085f | Windows fixes + mac-qa merged by the lead | green, 3627 tests |
-| mac-qa 338aef6 | + the late menu-close resync | ipc-bridge tests, typecheck, lint |
+| main ec31009 | `dist:mac` into the evidence folder, installed over 0.3.0 | green, 3590 tests |
+| mac-qa 2ec8da3 | + focus return | green, 3610 tests |
+| qa-2026-11-19 92f37e0 | Windows fixes + mac-qa merged by the lead | green, 3627 tests |
+| mac-qa 28ae8cb | + the late menu-close resync | ipc-bridge tests, typecheck, lint |
 
 ## Commits on `mac-qa-2026-11-19`
 
-- `4a50fde` docs: rows 3.3/3.3b (the clamp line stays flush at a top edge; the drawn head sits 21 sprite
+- `6f6a292` docs: rows 3.3/3.3b (the clamp line stays flush at a top edge; the drawn head sits 21 sprite
   rows lower, so it moves 21 pt per size step; DECISIONS row 116 says so), 4.23a (the six-line cap,
   "never 600 px" was not a limit), 7.9 and the `hook-question.ts` comment (Return inert on the Mac).
-- `36f1a26` fix(mac): give key focus back after a click on the dog (RECHECK c). `src/main/focus-return.ts`,
+- `2ec8da3` fix(mac): give key focus back after a click on the dog (RECHECK c). `src/main/focus-return.ts`,
   `isDialogOpen()` in `dialog-host.ts`, QA row 1.5a.
-- `338aef6` fix(mac): read the cursor again 80 ms after the menu closes (row 3.17).
+- `28ae8cb` fix(mac): read the cursor again 80 ms after the menu closes (row 3.17).
 - This report and the Mac column of `docs/QA-CHECKLIST.md` (36 rows dated 2026-11-19, new row 2.8 for
   mirroring).
 
@@ -86,12 +86,12 @@ owner's).
 - The `osascript … System Events` call raised an Automation prompt, and something in the run raised
   "claude wants to find devices on local networks": both left for the owner to answer (Don't Allow).
 
-## Addendum, 2026-11-20: the lead's fixes (qa-2026-11-19 d99f3e4) re-checked on the Mac
+## Addendum, 2026-11-20: the lead's fixes (qa-2026-11-19 482a499) re-checked on the Mac
 
 Gate green by exit code (3649 tests); both dmgs built, each asar check ok. Installed arm64.
 - (1) Coat names now show in every language (Overview, all seven). **Found:** in German
   SCHOKOBRAUN and SILBERGETIGERT were wider than their swatch cell and ran into each other. Fixed in
-  `818276c` (soft hyphens in `de.ts`, the label may wrap rather than overlap, `test/coat-labels.test.ts`):
+  `8660727` (soft hyphens in `de.ts`, the label may wrap rather than overlap, `test/coat-labels.test.ts`):
   on screen SCHOKO-/BRAUN, SILBER-/GETIGERT. Gate green (3654 tests).
 - (2) 12.4: Hindi `आप अप-टू-डेट हैं` fits on one line at Small. The update-available notice was not
   producible (no newer release).
@@ -100,18 +100,18 @@ Gate green by exit code (3649 tests); both dmgs built, each asar check ok. Insta
 - (4) 11.3 part: ⌘W closes the Walder window; in the Hook port field ⌘A ⌘C copied `47811`, typing
   replaced it, ⌘Z restored it, ⌘A ⌘V pasted it; the saved port never changed.
 - (5) 3.16: still "None" on screen, because GitHub serves the issue template from the default branch and
-  `main` still has the Processor dropdown. Walder sends `chip=Apple Silicon`; it fills once `333cf00`'s
+  `main` still has the Processor dropdown. Walder sends `chip=Apple Silicon`; it fills once `f1c22db`'s
   template reaches main. Re-check after the merge.
 - (6) 8.1a: the x64 dmg builds; its main binary and the loaded `get-windows` addon are x86_64 (the spare
   arm64 prebuilds in it are unused). Not run: Rosetta is not installed on this Mac, and installing it is
   the owner's.
 - Profile backed up before (`backup2/walder-profile-before-d99.zip`) and restored byte-identical after
   (`diff -rq` clean); `~/.claude/settings.json` still byte-identical; the installed Walder is the
-  `818276c` build.
+  `8660727` build.
 
 ## Addendum 2, 2026-11-20: the focus hand-back without a reopen event (PR #38 review, QA 1.5a)
 
-Pulled `qa-2026-11-19` 070887c: gate green by exit code (3656 tests), arm64 dmg built and installed, Verbose log on
+Pulled `qa-2026-11-19` 9a1a32e: gate green by exit code (3656 tests), arm64 dmg built and installed, Verbose log on
 (the profile was backed up first and restored after).
 - **The `lsappinfo setfront` hand-back fails.** (a) 3 of 3: Walder stays in front and the letters typed after the pet
   are lost; the log says `asked ASN:0x0-0x266266 (TextEdit) to the front; front is now ASN:0x0-0x265265 (Walder)`. By
@@ -134,7 +134,7 @@ Pulled `qa-2026-11-19` 070887c: gate green by exit code (3656 tests), arm64 dmg 
   letters landed.
   With the Walder window open, a pet left focus with Walder (unchanged).
 - Profile backed up before (`backup3/walder-profile-before-070887c.zip`) and restored byte-identical after (`diff -rq`
-  clean). The installed Walder is the `657e98c` build.
+  clean). The installed Walder is the `b9130aa` build.
 - **Found, not touched:** at 00:26 on 2026-11-20, between the d99 re-check (finished 00:21) and this one, Walder's
   launch offers installed the Claude Code hooks (Walder's backup `~/.claude/settings.json.walder-backup-2026-11-19T23-26-05-414Z`
   is the original, sha256 a84af60f…) and two seconds later the Codex hooks (`~/.codex/hooks.json`, new). The QA session

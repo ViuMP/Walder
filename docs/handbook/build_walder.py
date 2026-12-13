@@ -28,7 +28,7 @@ hb = Handbook(
           ("Setup", "about five minutes, once"),
           ("His face follows", "the Claude 5-hour window only")],
     footer="Walder handbook · built from the shipped sprite sheet and behaviour code, v0.4.1 · "
-           "sprites are Victor's own illustrations, used 1:1",
+           "sprites made by the author with AI image tools and tweaks, used 1:1",
 )
 
 # ---------------------------------------------------------------- A. setting up

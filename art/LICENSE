@@ -1,8 +1,10 @@
 The artwork: all rights reserved.
 
-Copyright (c) 2026 Victor Prehn. Walder the dog is Victor Prehn's own
-illustration, drawn by hand and fitted onto the sheet 1:1 — see art/README.md
-for how that pipeline works.
+Copyright (c) 2026 Victor Prehn. Walder the dog is Victor Prehn's own character,
+made through extensive AI generation (Adobe Firefly, ChatGPT and Google
+Gemini) and tweaks that make him unique to this app, then fitted onto the
+sheet 1:1 — see
+art/README.md for how that pipeline works.
 
 This covers every file under art/, design/ and assets/ (docs/images/ until
 2026-11-17), and
