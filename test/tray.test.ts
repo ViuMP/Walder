@@ -869,8 +869,8 @@ describe('the usage half of the menu', () => {
       onRefreshNow: () => {},
       getLastCheck: (service) =>
         service === 'claude'
-          ? { loggedIn: true, failed: false, detail: '', at }
-          : { loggedIn: false, failed: false, detail: 'HTTP 401', at }
+          ? { loggedIn: true, failed: false, rateLimited: false, detail: '', at }
+          : { loggedIn: false, failed: false, rateLimited: false, detail: 'HTTP 401', at }
     });
 
     const labels = submenu('Accounts').map((entry) => entry.label);
@@ -890,7 +890,7 @@ describe('the usage half of the menu', () => {
       onQuit: () => {},
       getUsage: () => usageSnapshot({ status: 'ok' }, { status: 'ok' }),
       onRefreshNow: () => {},
-      getLastCheck: () => ({ loggedIn: true, failed: false, detail: '', at })
+      getLastCheck: () => ({ loggedIn: true, failed: false, rateLimited: false, detail: '', at })
     });
 
     for (const entry of submenu('Accounts')) {
