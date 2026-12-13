@@ -109,6 +109,15 @@ function readAsar(path: string): { header: AsarNode; dataStart: number } {
  * rather than failing a contract that did not exist when it was built.
  */
 export function asarFileText(path: string, entry: string): string | null {
+  return asarFileBytes(path, entry)?.toString('utf8') ?? null;
+}
+
+/**
+ * One file out of the archive as bytes, or `null` as for `asarFileText`. The
+ * release script compares the packaged `out/` with the one on disk this way,
+ * which holds a `.wav` that text would not compare faithfully.
+ */
+export function asarFileBytes(path: string, entry: string): Buffer | null {
   const { header, dataStart } = readAsar(path);
   let node: AsarNode | undefined = header;
   for (const part of entry.split('/')) node = node?.files?.[part];
@@ -120,7 +129,7 @@ export function asarFileText(path: string, entry: string): string | null {
   try {
     const buf = Buffer.alloc(node.size);
     readSync(fd, buf, 0, node.size, dataStart + Number(node.offset));
-    return buf.toString('utf8');
+    return buf;
   } finally {
     closeSync(fd);
   }
