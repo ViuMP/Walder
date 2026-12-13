@@ -904,6 +904,24 @@ describe('the usage half of the menu', () => {
     expect(labels).toContain('  Rate limited, retrying later (checked 12:03)');
   });
 
+  it('promises no login check under a rate-limited header', () => {
+    // No login check is sent after a 429 (`refreshLoginChecks`), so "not
+    // checked yet" there would wait for a check that never comes.
+    createTray({
+      getOverlay: () => spyOverlay().overlay,
+      store: fakeStore(),
+      sheet,
+      onQuit: () => {},
+      getUsage: () => usageSnapshot({ status: 'rate-limited' }, { status: 'auth-needed' }),
+      onRefreshNow: () => {},
+      getLastCheck: () => null
+    });
+
+    const labels = submenu('Accounts').map((entry) => String(entry.label ?? ''));
+    expect(labels[1]).toBe('Log in…');
+    expect(labels[6]).toBe('  Login not checked yet');
+  });
+
   it('never names the account in the Accounts menu', () => {
     // Walder knows which account is logged in and will not say: a menu bar is
     // read over the owner's shoulder, and "logged in" is the whole of what he

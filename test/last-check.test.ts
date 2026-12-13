@@ -15,6 +15,7 @@ import { describe, expect, it } from 'vitest';
 import {
   NOT_CHECKED_LINE,
   authCheck,
+  checksLoginAfter,
   clockTime,
   lastCheckLine,
   type AuthCheck
@@ -90,6 +91,18 @@ describe('lastCheckLine', () => {
       const line = lastCheckLine(state);
       expect(line).not.toMatch(/@/);
       expect(line.toLowerCase()).not.toContain('as ');
+    }
+  });
+});
+
+describe('checksLoginAfter', () => {
+  it('checks the login only after a poll that is neither ok nor rate limited', () => {
+    // Ok needs no explanation; a 429 asked for fewer requests, and a login
+    // check right after it would ignore the Retry-After the poll is honouring.
+    expect(checksLoginAfter('ok')).toBe(false);
+    expect(checksLoginAfter('rate-limited')).toBe(false);
+    for (const status of ['auth-needed', 'endpoint-changed', 'error', 'unavailable'] as const) {
+      expect(checksLoginAfter(status)).toBe(true);
     }
   });
 });
