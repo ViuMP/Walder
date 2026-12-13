@@ -336,6 +336,7 @@ export const da = {
   'lastCheck.loggedIn': 'Logget ind (tjekket {at})',
   'lastCheck.notLoggedIn': 'Ikke logget ind (tjekket {at})',
   'lastCheck.notLoggedInDetail': 'Ikke logget ind — seneste tjek: {detail} ({at})',
+  'lastCheck.rateLimited': 'For mange forespørgsler, prøver igen senere (tjekket {at})',
 
   'serviceStatus.ok': 'Forbundet',
   'serviceStatus.authNeeded': 'Log ind',

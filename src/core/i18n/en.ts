@@ -374,6 +374,7 @@ export const en = {
   'lastCheck.loggedIn': 'Logged in (checked {at})',
   'lastCheck.notLoggedIn': 'Not logged in (checked {at})',
   'lastCheck.notLoggedInDetail': 'Not logged in — last check: {detail} ({at})',
+  'lastCheck.rateLimited': 'Rate limited, retrying later (checked {at})',
 
   // src/core/overview-stage.ts (serviceStatusWord)
   'serviceStatus.ok': 'Connected',

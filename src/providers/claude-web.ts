@@ -214,14 +214,15 @@ interface Verdict {
   readonly ok: boolean;
   readonly detail: string;
   readonly final: boolean;
+  /** A 429: a failed check, not an answer about the login. */
+  readonly rateLimited?: true;
 }
 
 export function judgeOrgsResponse(response: HttpResponse): Verdict {
-  if (
-    response.status === 401 ||
-    response.status === 403 ||
-    classifyHttp(response) === 'rate-limited'
-  ) {
+  if (classifyHttp(response) === 'rate-limited') {
+    return { ok: false, detail: `HTTP ${response.status}`, final: true, rateLimited: true };
+  }
+  if (response.status === 401 || response.status === 403) {
     return { ok: false, detail: `HTTP ${response.status}`, final: true };
   }
   if (response.status !== 200 || classifyHttp(response) !== null) {
@@ -409,6 +410,7 @@ export function createClaudeWebProvider(deps: ClaudeWebDeps): UsageProvider {
         return remember(false, describeThrow(error), true);
       }
       if (verdict.ok) return remember(true, '');
+      if (verdict.rateLimited) return remember(false, verdict.detail, true, true);
       if (verdict.final) return remember(false, verdict.detail);
 
       try {

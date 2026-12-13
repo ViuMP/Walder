@@ -20,7 +20,7 @@ import { Menu, Tray, app, nativeImage } from 'electron';
 import type { MenuItemConstructorOptions } from 'electron';
 import { join } from 'node:path';
 import type { HookEvent, HookSource } from './hook-server';
-import { lastCheckLine, type AuthCheck } from '../core/last-check';
+import { checksLoginAfter, lastCheckLine, type AuthCheck } from '../core/last-check';
 import { LOGIN } from './services-main';
 import type { ShortcutStatus } from '../core/shortcuts';
 import { updateMenuLine, type UpdateState } from '../core/update-check';
@@ -687,7 +687,8 @@ export function createTray(deps: TrayDeps): TrayHandle {
    * no way to see why). The first is about the *usage poll*: ok, rate limited,
    * the endpoint moved. The second is about the *login itself*, with a
    * timestamp: "Logged in (checked 12:03)", "Not logged in — last check: HTTP
-   * 401 (12:03)", "Check failed: timeout (12:03)". Between them, "it says login
+   * 401 (12:03)", "Check failed: timeout (12:03)", "Rate limited, retrying
+   * later (checked 12:03)". Between them, "it says login
    * needed" stops being a mystery and becomes a report someone can act on.
    *
    * Deliberately no identity in either line. Walder knows which account is
@@ -714,8 +715,13 @@ export function createTray(deps: TrayDeps): TrayHandle {
       // `refreshLoginChecks`), so under an ok header "not checked yet" would
       // read forever and promise a check that never comes (2026-11-13 audit,
       // X6). Hidden then; any real record, and every not-ok service, keeps it.
+      // The same goes for a rate-limited header, after which no check is sent
+      // either. A rate-limited record is hidden under an ok header too: no new
+      // check comes to replace it, so "retrying later" would read forever.
       const check = deps.getLastCheck?.(service) ?? null;
-      if (check !== null || report?.status !== 'ok') {
+      const status = report?.status;
+      const stale = check?.rateLimited === true && status === 'ok';
+      if (status === undefined || checksLoginAfter(status) || (check !== null && !stale)) {
         items.push({ label: `  ${lastCheckLine(check)}`, enabled: false });
       }
       items.push({ label: t('tray.logIn'), click: () => deps.onLogin?.(service) });

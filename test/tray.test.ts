@@ -869,13 +869,57 @@ describe('the usage half of the menu', () => {
       onRefreshNow: () => {},
       getLastCheck: (service) =>
         service === 'claude'
-          ? { loggedIn: true, failed: false, detail: '', at }
-          : { loggedIn: false, failed: false, detail: 'HTTP 401', at }
+          ? { loggedIn: true, failed: false, rateLimited: false, detail: '', at }
+          : { loggedIn: false, failed: false, rateLimited: false, detail: 'HTTP 401', at }
     });
 
     const labels = submenu('Accounts').map((entry) => entry.label);
     expect(labels[1]).toBe('  Logged in (checked 12:03)');
     expect(labels[6]).toBe('  Not logged in — last check: HTTP 401 (12:03)');
+  });
+
+  it('drops a rate-limited login line once the service is ok again', () => {
+    // The login is only checked again while a service is not ok, so under an
+    // ok header "Rate limited, retrying later" would promise a retry that never
+    // comes. Under a not-ok header it stays.
+    const at = new Date('2026-09-08T12:03:40').getTime();
+    createTray({
+      getOverlay: () => spyOverlay().overlay,
+      store: fakeStore(),
+      sheet,
+      onQuit: () => {},
+      getUsage: () => usageSnapshot({ status: 'ok' }, { status: 'rate-limited' }),
+      onRefreshNow: () => {},
+      getLastCheck: () => ({
+        loggedIn: false,
+        failed: true,
+        rateLimited: true,
+        detail: 'HTTP 429',
+        at
+      })
+    });
+
+    const labels = submenu('Accounts').map((entry) => String(entry.label ?? ''));
+    expect(labels[1]).toBe('Log in…');
+    expect(labels).toContain('  Rate limited, retrying later (checked 12:03)');
+  });
+
+  it('promises no login check under a rate-limited header', () => {
+    // No login check is sent after a 429 (`refreshLoginChecks`), so "not
+    // checked yet" there would wait for a check that never comes.
+    createTray({
+      getOverlay: () => spyOverlay().overlay,
+      store: fakeStore(),
+      sheet,
+      onQuit: () => {},
+      getUsage: () => usageSnapshot({ status: 'rate-limited' }, { status: 'auth-needed' }),
+      onRefreshNow: () => {},
+      getLastCheck: () => null
+    });
+
+    const labels = submenu('Accounts').map((entry) => String(entry.label ?? ''));
+    expect(labels[1]).toBe('Log in…');
+    expect(labels[5]).toBe('  Login not checked yet');
   });
 
   it('never names the account in the Accounts menu', () => {
@@ -890,7 +934,7 @@ describe('the usage half of the menu', () => {
       onQuit: () => {},
       getUsage: () => usageSnapshot({ status: 'ok' }, { status: 'ok' }),
       onRefreshNow: () => {},
-      getLastCheck: () => ({ loggedIn: true, failed: false, detail: '', at })
+      getLastCheck: () => ({ loggedIn: true, failed: false, rateLimited: false, detail: '', at })
     });
 
     for (const entry of submenu('Accounts')) {

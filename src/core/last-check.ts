@@ -25,6 +25,7 @@
  *
  * Pure, no electron and no clock of its own, so the wording is unit-testable.
  */
+import type { SourceStatus } from './buckets';
 import { t } from './strings';
 
 export interface AuthCheck {
@@ -36,6 +37,11 @@ export interface AuthCheck {
    */
   readonly failed: boolean;
   /**
+   * The check failed because the host answered 429. Not a login state: the
+   * host asked for fewer requests and said nothing about the session.
+   */
+  readonly rateLimited: boolean;
+  /**
    * A few words about *why*, for a menu line. A shape, never a value — see the
    * file header. Empty when there is nothing to add (a plain success).
    */
@@ -44,14 +50,15 @@ export interface AuthCheck {
   readonly at: number;
 }
 
-/** Build a record. Trivial, but it keeps the four fields in one place. */
+/** Build a record. Trivial, but it keeps the five fields in one place. */
 export function authCheck(
   loggedIn: boolean,
   detail: string,
   at: number,
-  failed = false
+  failed = false,
+  rateLimited = false
 ): AuthCheck {
-  return { loggedIn, failed, detail, at };
+  return { loggedIn, failed, rateLimited, detail, at };
 }
 
 /**
@@ -69,23 +76,35 @@ export function clockTime(at: number): string {
   return `${hh}:${mm}`;
 }
 
+/**
+ * Whether a poll that ended in `status` is followed by a login check
+ * (`refreshLoginChecks` in main). Not after `ok`: nothing to explain. Not after
+ * `rate-limited`: the host asked for fewer requests, and a check now would
+ * ignore the Retry-After the poll is honouring.
+ */
+export function checksLoginAfter(status: SourceStatus): boolean {
+  return status !== 'ok' && status !== 'rate-limited';
+}
+
 /** What the tray shows when nothing has been checked yet this run. */
 export const NOT_CHECKED_LINE = t('lastCheck.notChecked');
 
 /**
  * The Accounts submenu's second line for one service.
  *
- * Four states, and each one tells the owner something different about what to
+ * Five states, and each one tells the owner something different about what to
  * do next: nothing yet (the login is checked while its window is open, and
  * after a poll only for a service that is not ok — so the tray shows this line
  * only under a not-ok header; 2026-11-13), logged in (nothing to do),
  * answered but not logged in (log in — and the reason says whether the session
  * expired or something odder is happening), and could not ask at all (a network
- * problem, not a login problem — do not go hunting for a password).
+ * problem, not a login problem — do not go hunting for a password), and rate
+ * limited (the host answered 429: wait, the next poll asks again).
  */
 export function lastCheckLine(check: AuthCheck | null): string {
   if (check === null) return NOT_CHECKED_LINE;
   const at = clockTime(check.at);
+  if (check.rateLimited) return t('lastCheck.rateLimited', { at });
   if (check.failed) {
     return check.detail === ''
       ? t('lastCheck.failed', { at })

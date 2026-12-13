@@ -334,6 +334,7 @@ export const hi = {
   'lastCheck.loggedIn': 'लॉग इन है ({at} पर जाँचा)',
   'lastCheck.notLoggedIn': 'लॉग इन नहीं ({at} पर जाँचा)',
   'lastCheck.notLoggedInDetail': 'लॉग इन नहीं — पिछली जाँच: {detail} ({at})',
+  'lastCheck.rateLimited': 'अनुरोध सीमित, बाद में फिर से कोशिश होगी ({at} पर जाँचा)',
 
   'serviceStatus.ok': 'जुड़ा है',
   'serviceStatus.authNeeded': 'लॉग इन करें',

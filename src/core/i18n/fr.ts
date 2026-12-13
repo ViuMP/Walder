@@ -340,6 +340,7 @@ export const fr = {
   'lastCheck.loggedIn': 'Connecté (vérifié à {at})',
   'lastCheck.notLoggedIn': 'Non connecté (vérifié à {at})',
   'lastCheck.notLoggedInDetail': 'Non connecté — dernière vérification : {detail} ({at})',
+  'lastCheck.rateLimited': 'Trop de requêtes, nouvel essai plus tard (vérifié à {at})',
 
   'serviceStatus.ok': 'Connecté',
   'serviceStatus.authNeeded': 'Se connecter',

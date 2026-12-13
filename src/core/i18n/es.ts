@@ -341,6 +341,7 @@ export const es = {
   'lastCheck.loggedIn': 'Sesión iniciada (comprobado {at})',
   'lastCheck.notLoggedIn': 'Sin sesión (comprobado {at})',
   'lastCheck.notLoggedInDetail': 'Sin sesión — última comprobación: {detail} ({at})',
+  'lastCheck.rateLimited': 'Límite de peticiones, se reintentará más tarde (comprobado {at})',
 
   'serviceStatus.ok': 'Conectado',
   'serviceStatus.authNeeded': 'Iniciar sesión',
