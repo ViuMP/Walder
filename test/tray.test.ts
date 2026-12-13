@@ -919,7 +919,7 @@ describe('the usage half of the menu', () => {
 
     const labels = submenu('Accounts').map((entry) => String(entry.label ?? ''));
     expect(labels[1]).toBe('Log in…');
-    expect(labels[6]).toBe('  Login not checked yet');
+    expect(labels[5]).toBe('  Login not checked yet');
   });
 
   it('never names the account in the Accounts menu', () => {

@@ -25,6 +25,7 @@
  *
  * Pure, no electron and no clock of its own, so the wording is unit-testable.
  */
+import type { SourceStatus } from './buckets';
 import { t } from './strings';
 
 export interface AuthCheck {
@@ -73,6 +74,16 @@ export function clockTime(at: number): string {
   const hh = String(when.getHours()).padStart(2, '0');
   const mm = String(when.getMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;
+}
+
+/**
+ * Whether a poll that ended in `status` is followed by a login check
+ * (`refreshLoginChecks` in main). Not after `ok`: nothing to explain. Not after
+ * `rate-limited`: the host asked for fewer requests, and a check now would
+ * ignore the Retry-After the poll is honouring.
+ */
+export function checksLoginAfter(status: SourceStatus): boolean {
+  return status !== 'ok' && status !== 'rate-limited';
 }
 
 /** What the tray shows when nothing has been checked yet this run. */

@@ -74,6 +74,7 @@ import { createShortcutBinder, type ShortcutBinder } from './shortcut';
 import { createUpdateChecker, type UpdateChecker } from './update-check';
 import { UPDATE_URL_PREFIX, shouldNotify } from '../core/update-check';
 import { DEFAULT_BARK_PRESET } from '../core/nudge';
+import { checksLoginAfter } from '../core/last-check';
 import {
   BUG_REPORT_URL_PREFIX,
   bugReportUrl,
@@ -321,7 +322,9 @@ const checking = new Set<ServiceName>();
  * requests against the owner's account every three minutes forever. A broken one
  * is exactly what he opens the menu about, and one extra request per poll while
  * it is broken is a fair price for "Not logged in — last check: HTTP 401
- * (12:03)" instead of a flat "login needed" with no date on it.
+ * (12:03)" instead of a flat "login needed" with no date on it. Not after a
+ * rate-limited poll either (`checksLoginAfter`): the host has just asked for
+ * fewer requests, and the poll's Retry-After wait covers the check too.
  *
  * Fire-and-forget: the answer lands in the provider's own memory (nothing is
  * persisted) and the menu is rebuilt so it shows up. A failure is not reported —
@@ -335,7 +338,7 @@ function refreshLoginChecks(snapshot: UsageSnapshot): void {
   // A service hidden in Show in overview makes no requests, login checks included.
   const hidden = store === null ? [] : readHiddenServices(store);
   for (const service of ['claude', 'chatgpt'] as const) {
-    if (snapshot.services[service].status === 'ok') continue;
+    if (!checksLoginAfter(snapshot.services[service].status)) continue;
     if (hidden.includes(service)) continue;
     if (checking.has(service)) continue;
     checking.add(service);
