@@ -7,7 +7,7 @@
  * see `http.ts`), but what made it a *mystery* was a menu that could not
  * distinguish "we asked and got a 401" from "we have not asked since Tuesday".
  *
- * Two properties are pinned: the four states read differently, and no state
+ * Two properties are pinned: the five states read differently, and no state
  * ever names the account. Walder knows who is logged in; a menu bar is read over
  * someone's shoulder.
  */
@@ -66,6 +66,14 @@ describe('lastCheckLine', () => {
     );
   });
 
+  it('says a rate limit is a rate limit, not a logout', () => {
+    // A 429 is the host asking for fewer requests; it says nothing about the
+    // login, and "Not logged in" would send a signed-in owner to log in again.
+    const line = lastCheckLine(authCheck(false, 'HTTP 429', AT, true, true));
+    expect(line).toBe('Rate limited, retrying later (checked 12:03)');
+    expect(line).not.toMatch(/logged in/i);
+  });
+
   it('still reads as a sentence when there is no detail to give', () => {
     expect(lastCheckLine(authCheck(false, '', AT))).toBe('Not logged in (checked 12:03)');
     expect(lastCheckLine(authCheck(false, '', AT, true))).toBe('Check failed (12:03)');
@@ -75,7 +83,8 @@ describe('lastCheckLine', () => {
     const states: AuthCheck[] = [
       authCheck(true, '', AT),
       authCheck(false, 'HTTP 401', AT),
-      authCheck(false, 'timeout', AT, true)
+      authCheck(false, 'timeout', AT, true),
+      authCheck(false, 'HTTP 429', AT, true, true)
     ];
     for (const state of states) {
       const line = lastCheckLine(state);
@@ -90,6 +99,7 @@ describe('authCheck', () => {
     expect(authCheck(true, '', AT)).toEqual({
       loggedIn: true,
       failed: false,
+      rateLimited: false,
       detail: '',
       at: AT
     });

@@ -781,6 +781,17 @@ describe('claude-web', () => {
         }
       });
 
+      it('records a 429 as rate-limited, never as "not logged in"', async () => {
+        // A rate limit says nothing about the login; telling a signed-in owner
+        // to log in sends him after the wrong problem.
+        const { session } = fakeSession({ [CLAUDE_ORGS_URL]: status(429) });
+        const provider = createClaudeWebProvider({ session: () => session });
+        expect(await provider.isAuthenticated?.()).toBe(false);
+        const check = provider.lastCheck?.() ?? null;
+        expect(check).toMatchObject({ loggedIn: false, rateLimited: true });
+        expect(lastCheckLine(check)).not.toMatch(/Not logged in/);
+      });
+
       it('does not turn a logged-out browser into a login', async () => {
         const { session } = fakeSession({
           [CLAUDE_ORGS_URL]: json([]),
@@ -1483,6 +1494,15 @@ describe('chatgpt-web', () => {
           ).toBe(false);
           expect(calls.map((c) => c.url)).toEqual([CHATGPT_SESSION_URL]);
         }
+      });
+
+      it('records a 429 as rate-limited, never as "not logged in"', async () => {
+        const { session } = fakeSession({ [CHATGPT_SESSION_URL]: status(429) });
+        const provider = createChatGptWebProvider({ session: () => session });
+        expect(await provider.isAuthenticated?.()).toBe(false);
+        const check = provider.lastCheck?.() ?? null;
+        expect(check).toMatchObject({ loggedIn: false, rateLimited: true });
+        expect(lastCheckLine(check)).not.toMatch(/Not logged in/);
       });
 
       it('does not turn a logged-out browser into a login', async () => {
