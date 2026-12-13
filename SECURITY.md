@@ -99,6 +99,11 @@ in [`docs/privacy.md`](docs/privacy.md).
 
 If you find that any row of that table is untrue, that is a security report.
 
+## Supported versions
+
+Only the latest release gets fixes. If you run an older version, update before you report, and say
+which version you saw it on.
+
 ## Already known
 
 Two things are known, decided and written down, so they are not findings:

@@ -1,7 +1,7 @@
 # Troubleshooting
 
 What to do when something is wrong, and the updating and uninstalling steps.
-The short version is in the [README](../README.md).
+The short version is in [INSTALL.md](../INSTALL.md).
 
 ## If macOS says Walder is **damaged**
 
@@ -20,8 +20,8 @@ It is not actually damaged, and the download is not corrupt: those
 builds shipped a bundle whose code signature does not verify, and macOS reports a
 quarantined app in that state as damaged rather than as untrusted.
 
-**Fixed in 0.2.3.** If you can, install that instead and the four steps in the
-README are the whole job.
+**Fixed in 0.2.3.** If you can, install that instead and the steps in
+[INSTALL.md](../INSTALL.md#macos) are the whole job.
 
 To run an older build anyway, one command in Terminal removes the quarantine flag
 the download added:

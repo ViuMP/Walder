@@ -155,7 +155,8 @@ at 100 % and 125 % scaling, not yet on a second monitor.
 
 The installers are not signed with a paid certificate, so each system warns you once.
 [INSTALL.md](INSTALL.md) has every step, the first run, updating, uninstalling and building from
-source. The [handbook](https://viump.github.io/Walder/) covers the first five minutes of setup
+source. If something goes wrong (no dog, no card, a login that will not stick),
+[docs/troubleshooting.md](docs/troubleshooting.md) has the fixes. The [handbook](https://viump.github.io/Walder/) covers the first five minutes of setup
 and every face, wiggle and bubble he has.
 
 ## Settings reference
@@ -215,7 +216,8 @@ Turn on **Hide when idle** in the bone menu, or press its shortcut (Control+Comm
 Alt+Shift+W on Windows). He comes back when he has something to say.
 
 **Where is the dog?**
-Bone menu ▸ **Reset position** puts him back in the bottom-right corner of your main screen.
+Bone menu ▸ **Reset position** puts him back in the bottom-right corner of your main screen. If he is
+not on any screen, see [docs/troubleshooting.md](docs/troubleshooting.md).
 
 **Does it speak my language?**
 English, Danish, Simplified Chinese, Hindi, Spanish, French and German, chosen under App ▸ Language. The

@@ -1,6 +1,6 @@
 # Privacy
 
-The long version of the [README](../README.md)'s Privacy table: what Walder
+The long version of the privacy answers in the [README](../README.md#faq): what Walder
 reads, what he does on your behalf, what goes in the log, and every field a bug
 report can carry.
 
