@@ -12,6 +12,13 @@
  * flag changes only when the renderer reports a crossing. Moves more than
  * `FORWARD_MARGIN_PX` outside his own column of the window are dropped before
  * the page hears them (the move filter, by `setIgnore`). Nothing here polls;
+ *
+ * **The window is one fixed frame per scale** (`frameMetrics`): only a Size
+ * change resizes it. Every box, `…zzz` and bubble is drawn inside it, so none
+ * of them makes a window call (a resize commits the frame and its content
+ * separately, and showed the dog off his place for a frame). The frame is
+ * placed on his display's work area (`frameShift`); near a side he moves
+ * inside it (`shift`, sent on `mode:set`) instead of the frame hanging off.
  * the one exception is not in this file: while the hover card is wanted, the
  * panel's watchdog asks `reportCursorIfOutside` every
  * `HOVER_WATCH_INTERVAL_MS`, for the leave Windows does not deliver (see that
@@ -42,13 +49,12 @@
 import { BrowserWindow, screen } from 'electron';
 import { ART_FACING, facingFor, type Facing } from '../core/facing';
 import {
-  BUBBLE_SIDE_HOLD_PX,
   boxMetrics,
-  bubbleExtraPx,
   drawnInkInset,
+  frameMetrics,
+  frameShift,
   restingRect,
   type BoxSize,
-  type BubbleSite,
   type OverlayMetrics,
   type Rect,
   type RectInset
@@ -161,19 +167,12 @@ export interface Overlay {
    */
   applySize(scale: number): void;
   /**
-   * Switch sprite box and resize the window to that box's
-   * own metrics, keeping the bottom-left corner anchored. Sends `mode:set`, so
+   * Switch sprite box. The window keeps its size and place: every box is
+   * drawn in the one frame (`frameMetrics`). He is moved only if the new box's
+   * ink would not be inside the screen where he stands. Sends `mode:set`, so
    * the renderer follows without a second call.
    */
   applyBox(box: BoxName): void;
-  /**
-   * A bubble of `columns` monospace columns is on screen, or `0` for none.
-   *
-   * Widens the window symmetrically so the text fits without being ellipsised,
-   * and shrinks it straight back when the bubble clears. Idempotent: the same
-   * column count twice is one resize.
-   */
-  applyBubble(columns: number): void;
   /**
    * Show or hide the whole window — the hide-when-idle mode (`core/behaviour`).
    *
@@ -318,73 +317,32 @@ export function createOverlay(
   const platform = options.platform ?? process.platform;
   const hidesSizeChange = platform === 'win32' || platform === 'darwin';
   /**
-   * The *resting* metrics for a scale, a box and a bubble: the window as it
-   * would be with no side hold. What the saved position, home, the launch
-   * spot, his ink and every anchor are reckoned in; the window itself is laid
-   * out with `windowFor`.
-   *
-   * Every box but the sleeping one reserves room for a speech bubble: Walder
-   * never sleeps with something to say (a bark wakes him first), so the
-   * sleeping window is exactly the curled-up dog plus its side padding. The
-   * exception is a bubble that is *deliberately* shown while he stays asleep —
-   * the `…zzz` a pet earns — and `columns > 0` is what says so. The lie boxes
-   * reserve it always, since a bark can play over them (`core/behaviour`), so
-   * a bark there changes no height either (owner, 2026-11-20).
-   *
-   * The widening is symmetric, so the dog does not move when a bubble appears.
-   * `site` is where he stands: near a screen edge the widened window hangs off
-   * it (only his ink has to be inside the screen), so it is widened until the
-   * part of the window that is on screen holds the bubble (`bubbleExtraPx` has
-   * the 0.2.8 numbers); omitted, the whole window counts.
+   * The *resting* metrics for a scale: the standing box's window with its
+   * bubble reserve and no side room. What the saved position, home, the launch
+   * spot and every anchor are reckoned in; every box is drawn inside it, at the
+   * bottom and centred (`spriteLayout`), so a box only changes the ink inset.
    */
-  const metricsFor = (
-    nextScale: number,
-    nextBox: BoxName,
-    columns: number,
-    site?: BubbleSite
-  ): OverlayMetrics => {
-    const boxSize = boxes[nextBox] ?? boxes.stand;
-    return boxMetrics(
-      nextScale,
-      boxSize,
-      nextBox !== 'sleep' || columns > 0,
-      bubbleExtraPx(columns, nextScale, boxSize, site)
-    );
-  };
+  const restFor = (nextScale: number): OverlayMetrics => boxMetrics(nextScale, boxes.stand, true, 0);
   /**
-   * The window's own metrics: `metricsFor` with at least `BUBBLE_SIDE_HOLD_PX`
-   * a side, so a bark that fits the hold makes no window call (`applyBubble`;
-   * Mac and Windows QA 5.9i, owner 2026-11-20). Only the window is laid out
-   * with these; the hold is the same at every scale, so it cancels out of
-   * every resting reckoning that `metricsFor` still does.
+   * The window's own metrics at a scale: the one frame (`frameMetrics`), with
+   * `shift`, where he stands in it. Nothing but a scale change gives the window
+   * another size; a box, a bubble and `…zzz` all fit it.
    */
-  const windowFor = (
-    nextScale: number,
-    nextBox: BoxName,
-    columns: number,
-    site?: BubbleSite
-  ): OverlayMetrics => {
-    const boxSize = boxes[nextBox] ?? boxes.stand;
-    return boxMetrics(
-      nextScale,
-      boxSize,
-      nextBox !== 'sleep' || columns > 0,
-      Math.max(BUBBLE_SIDE_HOLD_PX, bubbleExtraPx(columns, nextScale, boxSize, site))
-    );
-  };
+  const frameFor = (nextScale: number, nextShift: number): OverlayMetrics =>
+    frameMetrics(nextScale, boxes.stand, nextShift);
 
   /**
    * The display he stands on, for a window rect laid out with `m`: matched on
-   * his own column of it, the side widening (the hold, or a bubble's) taken
-   * off. Matched on the whole held window, a dog flush with the top of a
-   * display beside one that reaches higher was put on the neighbour, whose
-   * overlap the 432 px of hold won (review 2026-11-20): a Size round trip came
-   * back 43 px lower, or across the seam. Only the matching narrows; the work
-   * areas and the clamp are the same.
+   * his own column of it (the frame's side room taken off, where he stands in
+   * it). Matched on the whole window, a dog flush with the top of a display
+   * beside one that reaches higher was put on the neighbour, whose overlap the
+   * side room won (review 2026-11-20): a Size round trip came back 43 px
+   * lower, or across the seam. Only the matching narrows; the work areas and
+   * the clamp are the same.
    */
   const columnOf = (rect: Rect, m: OverlayMetrics): Rect => ({
     ...rect,
-    x: rect.x + m.bubbleExtra,
+    x: rect.x + m.bubbleExtra + (m.shift ?? 0),
     width: rect.width - 2 * m.bubbleExtra
   });
   const displayOf = (rect: Rect, m: OverlayMetrics) => screen.getDisplayMatching(columnOf(rect, m));
@@ -509,18 +467,31 @@ export function createOverlay(
   ): { x: number; y: number } =>
     clampInsideDisplays(rect, (at) => inkInsetOf(at, m, inkScale, boxName));
 
+  /**
+   * Where he stands in a frame at `nextScale` whose resting window's left edge
+   * is `restX` and top `restY`: on the work area of the display that resting
+   * window is on (`frameShift`), so the frame does not hang off it. Kept as it
+   * is when there is no display to ask.
+   */
+  const shiftAt = (nextScale: number, restX: number, restY: number, kept: number): number => {
+    if (screen.getAllDisplays().length === 0) return kept;
+    const rest = restFor(nextScale);
+    const display = screen.getDisplayMatching({ x: restX, y: restY, width: rest.width, height: rest.height });
+    return frameShift(restX, frameFor(nextScale, 0), display.workArea, display.scaleFactor);
+  };
+
   // The saved point is the *resting* window's top-left (`remember`), so it is
-  // resolved in resting metrics and the window, held wider, is put around it:
-  // a position saved by a build without the hold lands him on the same pixel.
-  const launchRest = metricsFor(scale, 'stand', 0);
-  const metrics = windowFor(scale, 'stand', 0);
+  // resolved in resting metrics and the frame is put around it on screen: a
+  // position saved by any earlier build lands him on the same pixel.
+  const launchRest = restFor(scale);
   // The scale factor is that of the display the *saved* point lands on, so the
   // inset is asked for per candidate rect rather than computed up front. The
   // store clamps with it, strictly: he starts inside the screen.
   const startRest = resolveStartPosition(store, launchRest.width, launchRest.height, (rect) =>
     inkInsetOf(rect, launchRest, scale, 'stand')
   );
-  const start = { x: startRest.x - metrics.bubbleExtra, y: startRest.y };
+  const metrics = frameFor(scale, shiftAt(scale, startRest.x, startRest.y, 0));
+  const start = { x: startRest.x - metrics.bubbleExtra - (metrics.shift ?? 0), y: startRest.y };
 
   const isMac = process.platform === 'darwin';
 
@@ -679,6 +650,55 @@ export function createOverlay(
     );
   };
 
+  const xy = (rect: Rect): { x: number; y: number } => ({ x: rect.x, y: rect.y });
+
+  /**
+   * A new `shift`, where he stands in the frame: into the metrics, into a drag
+   * in progress (`dragOrigin` is a window rect at the current shift, so it is
+   * moved the other way and still holds him at the same grab point), and to
+   * the renderer on `mode:set`, which lays him out from it.
+   */
+  function setShift(next: number): void {
+    const was = currentMetrics.shift ?? 0;
+    if (next === was) return;
+    if (dragOrigin !== null) dragOrigin = { ...dragOrigin, x: dragOrigin.x - (next - was) };
+    currentMetrics = { ...currentMetrics, shift: next };
+    sendToRenderer(CH.modeSet, overlay.currentMode());
+  }
+
+  /**
+   * **How this file moves him**: so that his resting window is where a window
+   * at `(x, y)` with the current `shift` would put it — the rect every clamp
+   * here answers in — with the frame placed on his display's work area
+   * (`shiftAt`). Mid-screen that is the window at `(x, y)`; near a side the
+   * frame stops at it and he moves inside it instead. The new `shift` goes out
+   * first, then the cursor against the rect asked, then one `moveTo`, which
+   * is skipped when `live`, the window as it is, is that rect already. Returns
+   * the rect asked of the window.
+   */
+  function placeAt(x: number, y: number, live?: Rect): Rect {
+    const restX = x + currentMetrics.bubbleExtra + (currentMetrics.shift ?? 0);
+    setShift(shiftAt(currentScale, restX, y, currentMetrics.shift ?? 0));
+    const at: Rect = {
+      x: restX - currentMetrics.bubbleExtra - (currentMetrics.shift ?? 0),
+      y,
+      width: askedSize.width,
+      height: askedSize.height
+    };
+    if (
+      live !== undefined &&
+      live.x === at.x &&
+      live.y === at.y &&
+      live.width === at.width &&
+      live.height === at.height
+    ) {
+      return at;
+    }
+    sendCursor(at);
+    moveTo(at.x, at.y);
+    return at;
+  }
+
   let ignoring = false;
   let forceInteractive = store.get('forceInteractive') === true;
   let dragging = false;
@@ -714,7 +734,8 @@ export function createOverlay(
    */
   const onRightHalf = (rect: Rect, m: OverlayMetrics): boolean => {
     const area = displayOf(rect, m).workArea;
-    return rect.x + rect.width / 2 > area.x + area.width / 2;
+    const column = columnOf(rect, m);
+    return column.x + column.width / 2 > area.x + area.width / 2;
   };
   /**
    * Which edge a size change keeps: the right one on the right half of the
@@ -834,11 +855,9 @@ export function createOverlay(
    * updates them before it saves for exactly that reason.
    */
   const remember = (rect: Rect): void =>
-    savePosition(store, restingRect(rect, currentMetrics, metricsFor(currentScale, 'stand', 0)));
+    savePosition(store, restingRect(rect, currentMetrics, restFor(currentScale)));
   /** Which box is showing. Driven by the behaviour coordinator's `mode` events. */
   let box: BoxName = 'stand';
-  /** Columns the bubble on screen needs, or `0` for no bubble. */
-  let bubbleColumns = 0;
   /**
    * Which way the dog is looking. Starts at the art's own direction so the very
    * first `syncFacing()` below is the only thing that can turn him, and a dog on
@@ -893,8 +912,9 @@ export function createOverlay(
   function syncFacing(): void {
     if (win.isDestroyed()) return;
     const b = win.getBounds();
+    // His centre: the window's, plus where he stands in the frame.
     const centre = {
-      x: Math.round(b.x + b.width / 2),
+      x: Math.round(b.x + b.width / 2 + (currentMetrics.shift ?? 0)),
       y: Math.round(b.y + b.height / 2)
     };
     const next = facingFor(centre.x, screen.getPrimaryDisplay().bounds, facing);
@@ -937,11 +957,12 @@ export function createOverlay(
   }
 
   /**
-   * **The move filter** (Windows and Mac QA of the side hold, 2026-11-20).
-   * Forwarding stays on over the whole held window, as before the hold; moves
-   * more than `FORWARD_MARGIN_PX` outside his column (`columnOf`) are dropped
-   * in the browser process before the page hears them, so the hold costs no
-   * renderer or GPU work. The first move out of the column still passes, so
+   * **The move filter** (Windows and Mac QA of the side hold, 2026-11-20,
+   * the fixed frame's predecessor).
+   * Forwarding stays on over the whole frame; moves more than
+   * `FORWARD_MARGIN_PX` outside his column (`columnOf`, where he stands in the
+   * frame) are dropped in the browser process before the page hears them, so
+   * the frame's side room costs no renderer or GPU work. The first move out of the column still passes, so
    * the renderer's cached point leaves his ink and `hoverRetest` cannot
    * re-enter on a stale point. Only moves, only while ignoring and not
    * mid-drag: under Force interactive `ignoring` is false. A no-op on Linux,
@@ -960,8 +981,8 @@ export function createOverlay(
       return;
     }
     const m = currentMetrics;
-    const left = m.bubbleExtra - FORWARD_MARGIN_PX;
-    const right = m.width - m.bubbleExtra + FORWARD_MARGIN_PX;
+    const left = m.bubbleExtra + (m.shift ?? 0) - FORWARD_MARGIN_PX;
+    const right = m.width - m.bubbleExtra + (m.shift ?? 0) + FORWARD_MARGIN_PX;
     const near = mouse.x >= left && mouse.x <= right;
     if (!near && !heardInColumn) event.preventDefault();
     if (near !== heardInColumn) {
@@ -1086,13 +1107,12 @@ export function createOverlay(
       // Whether he is inside was asked of the window as it is; where he goes
       // allows for the size the move may leave it (`settleFor`).
       const q = settleFor(b, currentMetrics, currentScale, metricsBox);
-      const moved = { ...b, ...q };
+      // Reckoned, and saved, in the window as it was read (`settleFor`).
+      const moved = { ...b, ...xy(placeAt(q.x, q.y)) };
       if (q.x !== b.x || displayOf(moved, currentMetrics).id !== anchorDisplayId) {
         decideAnchor(moved);
       }
-      sendCursor(moved);
-      moveTo(q.x, q.y);
-      vlog('moved back inside the screen ->', q);
+      vlog('moved back inside the screen ->', { x: moved.x, y: moved.y });
       remember(moved);
     }
     // Chokepoint 2 of 5, and unconditional: this also runs on
@@ -1131,88 +1151,45 @@ export function createOverlay(
   });
 
   /**
-   * Resize to a scale/box/bubble triple.
+   * Resize for a new scale: the **only** call in this file that gives the
+   * window another size (a box, a bubble and `…zzz` all fit the frame,
+   * `frameMetrics`). Also run with the scale unchanged by a Size pick that
+   * changes nothing, which then only re-checks where he is.
    *
-   * The bottom edge is what the dog stands on, so holding it still is what makes
-   * a size change (or a curl-up into the sleeping box) look like the dog
-   * changing rather than the window jumping — on the bottom half of the screen.
-   * On the top half a *scale* change keeps the top of his ink instead
-   * (`anchorTop`), so a dog at a top edge grows downwards and a round trip
-   * comes home (RECHECK 2026-11-18, d). The clamp uses the *new* metrics'
-   * inset, because the padding, the bubble reserve and the bubble widening all
-   * change with them.
+   * The bottom edge is what the dog stands on, so holding it still is what
+   * makes a size change look like the dog changing rather than the window
+   * jumping — on the bottom half of the screen. On the top half the top of
+   * his ink is kept instead (`anchorTop`), so a dog at a top edge grows
+   * downwards and a round trip comes home (RECHECK 2026-11-18, d).
    *
-   * `centred` decides what happens horizontally. A scale change anchors the
-   * resting window's left edge on the left half of the screen and its right
-   * edge on the right half (`anchorRight`), so he grows away from the nearer
-   * side. It used to be the left edge everywhere, and at the home corner that
-   * grew him off the right edge, the clamp pulled him back, and the shrink kept
-   * the left edge he had been pulled to: Small → Large → Small left him 136 pt
-   * left of home (owner, 2026-11-14, audit X1). The window's edge, not his
-   * ink's: the home corner is `EDGE_MARGIN` from the window's edge at every
-   * size (`defaultPosition`), so keeping that edge carries the home spot of one
-   * size onto the home spot of the next, exactly, and a Reset at any size
-   * followed by any size change is still home. **Flush with a side** of the
-   * screen (`flushSide`: his ink within a pixel of a left or right edge of the
-   * work areas, not a seam) a scale change keeps his *ink's* edge on that side
-   * instead (owner, 2026-11-20): his side inset grows with the size, so keeping
-   * the window's edge put a shrunk dog's ink past the side, the clamp pulled
-   * him in, and the grow kept the pulled-in edge — Large → Small → Large at the
-   * left edge ended 16 px in. Asleep, the narrower box he fell asleep in where
-   * he stood flush is short of a right side, so there the ink he will stand in
-   * is asked as well, and its edge kept. Home is `EDGE_MARGIN` in, never flush, so it is
-   * untouched. A dog nearer a side than that growth but not flush is still
-   * pulled flush by the shrink and stays flush. A box change keeps the left
-   * edge everywhere, as before: it is the edge `restingRect` and
-   * `resetPosition` keep between boxes, so the window he wakes into and the
-   * spot that is saved stay the same thing. A *bubble* change — only one
-   * wider than the side hold reaches here since 2026-11-20 (`applyBubble`) —
-   * must anchor the dog instead: the widening is symmetric, so the window's left edge
-   * moves out by half of it and the sprite, which is centred in the window,
-   * stays exactly where it was. Without this the dog jumped sideways on every
-   * bark and back again twelve seconds later.
+   * Horizontally the resting window's left edge is kept on the left half of
+   * the screen and its right edge on the right half (`anchorRight`), so he
+   * grows away from the nearer side. It used to be the left edge everywhere,
+   * and at the home corner that grew him off the right edge, the clamp pulled
+   * him back, and the shrink kept the left edge he had been pulled to: Small
+   * → Large → Small left him 136 pt left of home (owner, 2026-11-14, audit
+   * X1). The resting window's edge, not his ink's: the home corner is
+   * `EDGE_MARGIN` from that edge at every size (`defaultPosition`), so keeping
+   * it carries the home spot of one size onto the home spot of the next,
+   * exactly. **Flush with a side** of the screen (`flushSide`: his ink within
+   * a pixel of a left or right edge of the work areas, not a seam) his *ink's*
+   * edge on that side is kept instead (owner, 2026-11-20): his side inset
+   * grows with the size, so keeping the window's edge put a shrunk dog's ink
+   * past the side, the clamp pulled him in, and the grow kept the pulled-in
+   * edge — Large → Small → Large at the left edge ended 16 px in. Asleep, the
+   * narrower box he fell asleep in where he stood flush is short of a side, so
+   * there the ink he will stand in is asked as well, and its edge kept.
    *
-   * "Anchors the left edge" means the *resting* left edge — the dog's, not the
-   * window's. The window's left edge sits `bubbleExtra` left of it (the side
-   * hold, `windowFor`, or more for a bubble wider than it), and the widening
-   * is a different width at every scale for a bubble past the hold, so keeping
-   * `before.x` as it stood put the new window at old rest − old extra; the
-   * save then added back the *new* extra and the dog (and the stored x)
-   * drifted by the difference on every size change mid-bark (0.2.8 QA:
-   * 1324 → 1319 → 1335 → 1365 across Small/Medium/Large). So the
-   * non-centred shift is the change in widening: the target's left edge is
-   * rest − next extra, and `remember` lands back on the same rest.
+   * Every reckoning is in resting metrics (`restFor`): the frame's side room
+   * is the same at every scale, so it cancels out, and the frame is put around
+   * where he lands, on his display's work area (`shiftAt`).
    *
    * **Inside the screen, on every path (owner, 2026-11-16).** The anchors
-   * above hold only while there is room for them: whatever the change, all of
-   * his ink ends up on the work areas (`insideFor`). Where it already would,
-   * the clamp answers the position it was given and the anchors decide; where
-   * it would not, he is moved the shortest way — left at the right edge, up at
-   * the bottom. The case that asked for this first was Windows QA row 3.3:
-   * Small → Large at the default bottom-right spot ran the window to x 2102 on
-   * a 1920 px screen with only his head left on it.
-   *
-   * Until 2026-11-16 that held for a size change only, and for a box change of
-   * a dog who was wholly on screen; a bubble, and a box change of a dog the
-   * owner had dragged half off an edge, kept the lenient drag rule, so that a
-   * bark or a curl-up would not hop a deliberately parked dog back on screen.
-   * Nobody is parked off an edge any more, so there is nothing left for a
-   * second rule to protect. For a dog who is inside, a bubble changes nothing
-   * about his ink — the widening is symmetric and transparent, and the reserve,
-   * where one is added, grows upwards from a bottom that does not move — so on
-   * that path the clamp is the no-op it has to be: he must not move when he
-   * barks. (One case does move him, once: asleep hard against the top of a
-   * work area at a fractional scale factor where he is drawn taller than his
-   * window, a `…zzz` gives the window the rows the top of him was clipped by,
-   * and those rows have to be on screen too — 24 px down at 125 % Medium, and
-   * he stays there when the bubble clears. Reckoned from `drawnInkInset` and
-   * pinned in the tests, not seen on screen.)
-   *
-   * The non-centred path settles the resting rect inside first, on the new
-   * box laid out as if fully on screen (the ink does not depend on the bubble
-   * widening), and only then measures the widening from where he actually
-   * landed and on the display he landed on — measuring it from the pre-clamp
-   * spot would widen for an edge he no longer stands at.
+   * above hold only while there is room for them: all of his ink ends up on
+   * the work areas (`insideFor`), moved the shortest way — left at the right
+   * edge, up at the bottom. The case that asked for this first was Windows QA
+   * row 3.3: Small → Large at the default bottom-right spot ran the window to
+   * x 2102 on a 1920 px screen with only his head left on it.
    *
    * **What the window is granted (the one second call).** At a fractional
    * scale factor Windows gives the window a DIP or two more than was asked
@@ -1223,108 +1200,74 @@ export function createOverlay(
    * are read back **once**; if they are not the ones asked for, they are
    * checked against the rule with the real size (`inkInsetOf`), and if he is
    * not inside he is moved, once, with `moveTo` — which restates the size
-   * just asked for. Nothing is read again after that: whatever the second
-   * call is granted waits for the next thing that happens. Two `setBounds` at
-   * most per call of this function, by construction, so it cannot chase the
-   * window system. Where the grant is exact — every other scale factor
-   * measured, and macOS — the read is the whole cost.
-   *
-   * This does not cure that drift and is not meant to hide it. Away from an
-   * edge a surplus the window is *read back* with is carried down by the next
-   * resize exactly as before (`bottom` below is the granted window's), and he
-   * sinks by it; the rule only says where that has to stop. What `moveTo`
-   * removes is the surplus a move added; whether any is left at 125 % with no
-   * `setPosition` in the file has not been seen on screen.
+   * just asked for. Two `setBounds` at most per call, by construction, so it
+   * cannot chase the window system. Where the grant is exact — every other
+   * scale factor measured, and macOS — the read is the whole cost. This does
+   * not cure that drift: away from an edge a surplus the window is *read
+   * back* with is carried down by the next resize (`bottom` below is the
+   * granted window's), and he sinks by it; the rule only says where that has
+   * to stop.
    */
-  function resize(
-    nextScale: number,
-    nextBox: BoxName,
-    nextColumns: number,
-    centred = false
-  ): void {
+  function resize(nextScale: number): void {
     if (win.isDestroyed()) return;
     const before = win.getBounds();
-    // The resting left edge is the anchor of every path below, so it is also
-    // where the widening measures the room on screen from.
-    let restX = before.x + currentMetrics.bubbleExtra;
+    // The resting window's left edge and bottom: the anchors of every path.
+    let restX = before.x + currentMetrics.bubbleExtra + (currentMetrics.shift ?? 0);
     let bottom = before.y + before.height;
-    // Where he will be standing, for the display whose work area that room is
-    // measured on: where he is, unless this change moves him.
-    let standing: Rect = before;
-    let standingMetrics = currentMetrics;
-    if (!centred) {
-      // Flush with a side of the screen, a scale change keeps that side of his
-      // ink (owner, 2026-11-20); elsewhere the standing window's edge (X1).
-      // Flush as he is drawn, or, asleep in the narrower box, flush as he will
-      // stand when he wakes (he fell asleep where he stood flush): that ink's edge.
-      let flush: { side: 'left' | 'right'; from: BoxName; to: BoxName } | null = null;
-      if (nextScale !== currentScale) {
-        const shown = flushSide(before, currentMetrics, metricsBox);
-        if (shown !== null) {
-          flush = { side: shown, from: metricsBox, to: nextBox };
-        } else {
-          const stand = metricsFor(currentScale, 'stand', 0);
-          const woken = flushSide(restingRect(before, currentMetrics, stand), stand, 'stand');
-          if (woken !== null) flush = { side: woken, from: 'stand', to: 'stand' };
-        }
+    if (nextScale !== currentScale) {
+      // Flush with a side of the screen, his ink's edge on that side is kept
+      // (owner, 2026-11-20); elsewhere the resting window's edge (X1). Flush
+      // as he is drawn, or, asleep, flush as he will stand when he wakes (he
+      // fell asleep where he stood flush): that ink's edge.
+      let flush: { side: 'left' | 'right'; from: BoxName } | null = null;
+      const shown = flushSide(before, currentMetrics, metricsBox);
+      if (shown !== null) {
+        flush = { side: shown, from: metricsBox };
+      } else {
+        const stand = restFor(currentScale);
+        const woken = flushSide(restingRect(before, currentMetrics, stand), stand, 'stand');
+        if (woken !== null) flush = { side: woken, from: 'stand' };
       }
       if (flush !== null) {
-        const { side, from, to } = flush;
+        const { side, from } = flush;
         const dpr = dprAt(before, currentMetrics);
         // His ink's edge on that side, from the resting window's left edge.
-        const inkEdge = (s: number, boxName: BoxName): number => {
-          const m = metricsFor(s, boxName, 0);
-          const inset = inkInsetFor(m, s, boxName, dpr);
+        const inkEdge = (s: number): number => {
+          const m = restFor(s);
+          const inset = inkInsetFor(m, s, from, dpr);
           return side === 'left' ? (inset.left ?? 0) : m.width - (inset.right ?? 0);
         };
-        restX += inkEdge(currentScale, from) - inkEdge(nextScale, to);
+        restX += inkEdge(currentScale) - inkEdge(nextScale);
       } else if (anchorRight) {
-        // Keep the standing window's right edge: zero for a box change, which
-        // keeps the scale.
-        restX += metricsFor(currentScale, 'stand', 0).width - metricsFor(nextScale, 'stand', 0).width;
+        restX += restFor(currentScale).width - restFor(nextScale).width;
       }
       // Keep the top of his ink in the box he is showing (`anchorTop`), so a
-      // dog asleep or lying at a top edge stays flush: zero for a box change too.
+      // dog asleep or lying at a top edge stays flush.
       if (anchorTop) {
         const dpr = dprAt(before, currentMetrics);
         const inkHeight = (s: number): number => {
-          const m = metricsFor(s, metricsBox, 0);
+          const m = restFor(s);
           return m.height - (inkInsetFor(m, s, metricsBox, dpr).top ?? 0);
         };
         bottom += inkHeight(nextScale) - inkHeight(currentScale);
       }
-      // Every reckoning above and the probe are in resting metrics (no side
-      // hold): the hold is the same at every scale, so it would cancel anyway,
-      // and only `next` below, the window itself, carries it (`windowFor`).
-      const probe = metricsFor(nextScale, nextBox, nextColumns);
-      const probed = {
-        x: restX - probe.bubbleExtra,
-        y: bottom - probe.height,
-        width: probe.width,
-        height: probe.height
-      };
-      const inside = insideFor(probed, probe, nextScale, nextBox);
-      restX = inside.x + probe.bubbleExtra;
-      bottom = inside.y + probe.height;
-      standing = { ...probed, ...inside };
-      standingMetrics = probe;
     }
-    const area = displayOf(standing, standingMetrics).workArea;
-    const next = windowFor(nextScale, nextBox, nextColumns, {
-      restX,
-      areaX: area.x,
-      areaWidth: area.width
-    });
-    const target = {
-      x: centred ? before.x - Math.round((next.width - before.width) / 2) : restX - next.bubbleExtra,
+    const probe = restFor(nextScale);
+    const inside = insideFor(
+      { x: restX, y: bottom - probe.height, width: probe.width, height: probe.height },
+      probe,
+      nextScale,
+      metricsBox
+    );
+    restX = inside.x;
+    bottom = inside.y + probe.height;
+    const next = frameFor(nextScale, shiftAt(nextScale, restX, inside.y, currentMetrics.shift ?? 0));
+    const asked: Rect = {
+      x: restX - next.bubbleExtra - (next.shift ?? 0),
       y: bottom - next.height,
       width: next.width,
       height: next.height
     };
-    // On the non-centred path the ink was settled above and is the same ink at
-    // the measured widening, so this answers `target`; on the centred one it
-    // is the rule itself, and answers `target` for every dog who was inside.
-    const asked = { ...target, ...insideFor(target, next, nextScale, nextBox) };
 
     // `resizable: false` makes some platforms refuse a programmatic resize, so
     // lift the flag for the duration of the call and put it straight back.
@@ -1349,9 +1292,9 @@ export function createOverlay(
       granted.width !== asked.width ||
       granted.height !== asked.height
     ) {
-      const inside = insideFor(granted, next, nextScale, nextBox);
-      if (inside.x !== granted.x || inside.y !== granted.y) {
-        const held = settleFor(granted, next, nextScale, nextBox);
+      const settled = insideFor(granted, next, nextScale, metricsBox);
+      if (settled.x !== granted.x || settled.y !== granted.y) {
+        const held = settleFor(granted, next, nextScale, metricsBox);
         sendCursor({ ...granted, ...held });
         moveTo(held.x, held.y);
         placed = { ...asked, ...held };
@@ -1361,9 +1304,8 @@ export function createOverlay(
 
     // Mid-drag, rebase the drag's origin by the move this resize made and give
     // it the new size (2026-11-13 audit, M2). `dragMove` positions absolutely
-    // from the origin, so a bubble arriving or clearing under a held dog made
-    // him jump by the widening on the next move, and the clamp then measured an
-    // old-width rect against the new ink inset.
+    // from the origin, a window rect at the current `shift`, so it follows
+    // the resting window: by the window's move, with the shift's change in it.
     if (dragOrigin !== null) {
       dragOrigin = {
         x: dragOrigin.x + placed.x - before.x,
@@ -1375,8 +1317,6 @@ export function createOverlay(
 
     currentScale = nextScale;
     currentMetrics = next;
-    metricsBox = nextBox;
-    bubbleColumns = nextColumns;
     // The renderer may still be painting nothing for a Size change, waiting
     // for a viewport this resize has just made out of date: tell it the size
     // the window has now (`followSizeChange`). After the correction above, so
@@ -1384,33 +1324,28 @@ export function createOverlay(
     // Nothing on Linux, and nothing elsewhere outside the few frames a size
     // change takes to settle.
     followSizeChange();
-    // Where the window now is, read back: the bubble's first paint is laid out
-    // from it, and the `scene` that carries the bubble comes after this on the
-    // same pipe (`placementSince`).
+    // Where the window now is, read back: the bubble's layout reads it
+    // (`placementSince`).
     sendToRenderer(CH.windowBounds, win.getBounds());
-    // The bubble is transient, and its widening moves the window's left edge.
-    // Remembering that as the dog's position would drift him half a bubble
-    // every bark, so only a real (scale or box) resize is persisted. A resize
-    // never re-decides his side of the screen (`anchorRight`): it is the dog
-    // changing where he stands, not the owner putting him somewhere.
+    // A resize never re-decides his side of the screen (`anchorRight`): it is
+    // the dog changing size, not the owner putting him somewhere.
     // Caught (2026-11 audit, W-1): a settings file that cannot be written must
-    // not throw out of a box change, or the `mode:set` and the rest of the
-    // behaviour batch after it never go out. The window has moved; only the
-    // saved spot is lost, as in `safeReclamp`.
-    if (!centred) {
-      try {
-        remember(placed);
-      } catch (error) {
-        warn('overlay: could not save the position after a resize:', error);
-      }
+    // not throw out of a size change, or the `mode:set` after it never goes
+    // out. The window has moved; only the saved spot is lost, as in
+    // `safeReclamp`.
+    try {
+      remember(placed);
+    } catch (error) {
+      warn('overlay: could not save the position after a resize:', error);
     }
     // Chokepoint 3 of 5. A resize moves the window's centre even when its
     // position is unchanged — a 3x dog is 216 px wide where a 1x dog was 72 —
     // and a clamp at a screen edge can move it further.
     syncFacing();
-    vlog(`resize scale ${nextScale} box ${nextBox} -> ${next.width}x${next.height} at`, {
+    vlog(`resize scale ${nextScale} -> ${next.width}x${next.height} at`, {
       x: placed.x,
-      y: placed.y
+      y: placed.y,
+      shift: next.shift ?? 0
     });
   }
 
@@ -1436,8 +1371,8 @@ export function createOverlay(
    * to. **Nothing else changes until the wait ends** — `currentScale`,
    * `currentMetrics`, `metricsBox`, `anchorRight`, the bounds and
    * the saved position are all still the old size's, so every other operation
-   * in this file (a drag, a Reset, a re-clamp, a box change, a bubble
-   * widening, `currentMode()`) acts on one consistent state and is honoured
+   * in this file (a drag, a Reset, a re-clamp, a box change,
+   * `currentMode()`) acts on one consistent state and is honoured
    * by the flush, which reads the live state. The flush is `applySize` as it
    * always was, run a few frames later.
    *
@@ -1456,12 +1391,13 @@ export function createOverlay(
    * everything in this file is at the new size; what is not over is the
    * renderer's own wait for a paint in the viewport that message named.
    *
-   * A bubble or a box change in those few frames resizes the window again,
-   * through calls that send no `size:change`, and the renderer would go on
-   * waiting for a viewport the window no longer has — nothing drawn, the dog
-   * and the bubble that had just barked, until its 500 ms limit (review of
-   * 2026-11-16). So `resize` calls `followSizeChange`, which sends `resized`
-   * again with the size the window has now.
+   * Another resize in those few frames — since the fixed frame only a Size
+   * pick made while he is hidden, which resizes at once — sends no
+   * `size:change` of its own, and the renderer would go on waiting for a
+   * viewport the window no longer has: nothing drawn until its 500 ms limit
+   * (review of 2026-11-16, when a bubble or a box change still resized). So
+   * `resize` calls `followSizeChange`, which sends `resized` again with the
+   * size the window has now.
    *
    * Dropped by anything after which no page is waiting on that id: the
    * report, a new pick (the renderer drops the old change for the new
@@ -1478,8 +1414,8 @@ export function createOverlay(
 
   /**
    * The window has just been resized by something other than the flush of a
-   * Size change — a bubble, a box change, or a Size pick that had nothing to
-   * wait for (`resize` calls this every time). If a change is still settling,
+   * Size change — a Size pick that had nothing to wait for (`resize` calls
+   * this every time). If a change is still settling,
    * send its `resized` again: the same id and `from`, and as `to` the size
    * the window has now, read back rather than taken from what was asked for.
    * The scale is main's own; `resize` has set it by the time this runs, and
@@ -1506,8 +1442,7 @@ export function createOverlay(
    *
    * `before` and `after` are the window's size as `getBounds` reports it on
    * each side of the resize: what the renderer tells the old viewport from the
-   * new one by (`paintedAtSize`). Read here, not computed — they include a
-   * box change or a bubble widening made during the wait, and at a fractional
+   * new one by (`paintedAtSize`). Read here, not computed — at a fractional
    * scale factor they are what Windows granted rather than what was asked
    * for, which is the point of sending them after instead of ahead.
    *
@@ -1533,7 +1468,7 @@ export function createOverlay(
     if (win.isDestroyed()) return;
     const before = win.getBounds();
     try {
-      resize(nextScale, box, bubbleColumns);
+      resize(nextScale);
     } catch (error) {
       warn('overlay: the size change did not finish cleanly:', error);
       syncFacing();
@@ -1631,7 +1566,7 @@ export function createOverlay(
       switch (request.kind) {
         case 'now':
           // Linux always, exactly as before 2026-11-15.
-          resize(nextScale, box, bubbleColumns);
+          resize(nextScale);
           return;
         case 'start': {
           const { id } = request.pending;
@@ -1669,41 +1604,30 @@ export function createOverlay(
     applyBox(nextBox: BoxName): void {
       if (nextBox === box) return;
       box = nextBox;
-      resize(currentScale, nextBox, bubbleColumns);
+      metricsBox = nextBox;
+      // No window call unless the new box's ink is not inside where he
+      // stands: every box is drawn in the one frame. Mid-drag the drag's own
+      // clamp, which reads `metricsBox`, holds him (`dragMove`, `dragEnd`).
+      if (!dragging && !win.isDestroyed() && screen.getAllDisplays().length > 0) {
+        const b = win.getBounds();
+        const inside = insideNow(b);
+        if (inside.x !== b.x || inside.y !== b.y) {
+          const q = settleFor(b, currentMetrics, currentScale, metricsBox);
+          const at = { ...b, ...xy(placeAt(q.x, q.y)) };
+          vlog(`box ${nextBox}: moved inside the screen ->`, { x: at.x, y: at.y });
+          // Caught for the same reason as in `resize`: he has been moved.
+          try {
+            remember(at);
+          } catch (error) {
+            warn('overlay: could not save the position after a box change:', error);
+          }
+          syncFacing();
+        }
+      }
       // The renderer picks its animation from the box, and `mode:set` is the one
       // message that carries it — sending it here means a box change is a single
       // call for every caller.
       overlay.send(CH.modeSet, overlay.currentMode());
-    },
-
-    applyBubble(columns: number): void {
-      const next = Math.max(0, Math.floor(columns));
-      if (next === bubbleColumns || win.isDestroyed()) return;
-      // A bubble that fits the window as it is makes no window call at all
-      // (Mac and Windows QA 5.9i, owner 2026-11-20): a resize commits the frame
-      // and its content separately, and for a frame or two the dog stood off
-      // his place or the text was clipped or wrapped. The side hold
-      // (`windowFor`) makes this every bark but a few notices. Metrics, never
-      // rects, are compared: at a fractional scale factor Windows grants a DIP
-      // or two off what was asked, and `currentMetrics` still describes the
-      // window. `<=`, so the clear after a bark wider than the hold does not
-      // shrink it either; the next box or Size change lays it out afresh.
-      const before = win.getBounds();
-      const area = displayOf(before, currentMetrics).workArea;
-      const fit = windowFor(currentScale, box, next, {
-        restX: before.x + currentMetrics.bubbleExtra,
-        areaX: area.x,
-        areaWidth: area.width
-      });
-      if (fit.width <= currentMetrics.width && fit.height === currentMetrics.height) {
-        bubbleColumns = next;
-        return;
-      }
-      // No `mode:set`: neither the scale nor the box changed, and the renderer
-      // re-derives its layout from `window.innerWidth` on the resize event the
-      // `setBounds` below produces, and where the window is from the
-      // `window:bounds` that `resize` sends ahead of the bubble (`placementSince`).
-      resize(currentScale, box, next, true);
     },
 
     setVisible(shown: boolean): void {
@@ -1777,15 +1701,12 @@ export function createOverlay(
       const b = win.getBounds();
       // The home corner is where the *resting* window goes — standing, no
       // bubble — because that is the window he spends his time in and the one
-      // a fresh install puts there. It used to be computed for `b`, which with
-      // a bubble up is the widened window: the 98 px box landed 16 px from the
-      // edge, and when the bubble cleared it narrowed about its centre to 88 px
-      // at 21 px from the edge (Windows QA, row 2.4). The same held for a reset
-      // while asleep, whose shorter, narrower box is not the window he wakes
-      // into. So the spot is computed for the resting rect, and the current
-      // window is placed so that its resting rect — `restingRect`, inverted:
-      // the widening added back on the left, the bottom kept — is at it.
-      const rest = metricsFor(currentScale, 'stand', 0);
+      // a fresh install puts there (Windows QA, row 2.4, when a bubble still
+      // widened the window). So the spot is computed for the resting rect, and
+      // the window is placed so that its resting rect — `restingRect`,
+      // inverted: the frame's side room and `shift` added back on the left,
+      // the bottom kept — is at it, with the frame on screen (`placeAt`).
+      const rest = restFor(currentScale);
       const spot = defaultPosition(rest.width, rest.height);
       // Through the rule like every other placement (owner, 2026-11-16). The
       // home corner is `EDGE_MARGIN` inside the primary work area, so on any
@@ -1804,7 +1725,7 @@ export function createOverlay(
       // back still goes to `settleFor`, which holds him inside under either.
       const placed = settleFor(
         {
-          x: spot.x - currentMetrics.bubbleExtra,
+          x: spot.x - currentMetrics.bubbleExtra - (currentMetrics.shift ?? 0),
           y: spot.y + rest.height - askedSize.height,
           width: b.width,
           height: b.height
@@ -1813,9 +1734,7 @@ export function createOverlay(
         currentScale,
         metricsBox
       );
-      const at: Rect = { ...placed, ...askedSize };
-      sendCursor(at);
-      moveTo(placed.x, placed.y);
+      const at = placeAt(placed.x, placed.y);
       decideAnchor(at);
       // Caught for the same reason as in `resize`: he has been moved home.
       try {
@@ -1827,7 +1746,7 @@ export function createOverlay(
       // display's bottom-right corner, which is the far side of the screen from
       // wherever he was.
       syncFacing();
-      vlog('reset position ->', spot, 'window at', placed);
+      vlog('reset position ->', spot, 'window at', { x: at.x, y: at.y });
     },
 
     revalidatePosition(): void {
@@ -1938,6 +1857,8 @@ export function createOverlay(
       if (widest > dragOrigin.width || tallest > dragOrigin.height) {
         dragOrigin = { ...dragOrigin, width: widest, height: tallest };
       }
+      // Where the pointer asks him to be, as a window at the current `shift`;
+      // `placeAt` puts the frame around him on screen.
       const held = insideHeld(dragTargetRect(dragOrigin, dxScreen, dyScreen));
       if (held.x === live.x && held.y === live.y) {
         const sized = live.width === askedSize.width && live.height === askedSize.height;
@@ -1947,12 +1868,14 @@ export function createOverlay(
           lastAsked.width === askedSize.width &&
           lastAsked.height === askedSize.height;
         if (sized || askedAlready) return;
+        moveTo(held.x, held.y);
       } else {
         // Only a change of place: a call that restates the size where he
-        // already is has not put him anywhere.
+        // already is has not put him anywhere. Near a side of the screen the
+        // frame stays put and he moves inside it: no window call at all.
         dragMoved = true;
+        placeAt(held.x, held.y, live);
       }
-      moveTo(held.x, held.y);
       // Chokepoint 5 of 5, and the one the owner will actually see: dragging him
       // across the middle of the screen turns him, once, at the far edge of the
       // dead band. The renderer suppresses hit verdicts during a drag, so the
@@ -1979,7 +1902,7 @@ export function createOverlay(
       const inside = insideNow(live);
       // As in `reclamp`: inside or not is asked of the window as it is, and
       // where he goes allows for the size the move may leave it.
-      const dropped =
+      let dropped =
         inside.x !== live.x || inside.y !== live.y
           ? { ...live, ...settleFor(live, currentMetrics, currentScale, metricsBox) }
           : live;
@@ -1989,8 +1912,7 @@ export function createOverlay(
       dragMoved = false;
       dragTravel = 0;
       if (dropped.x !== live.x || dropped.y !== live.y) {
-        sendCursor(dropped);
-        moveTo(dropped.x, dropped.y);
+        dropped = { ...live, ...xy(placeAt(dropped.x, dropped.y)) };
         put = true;
         vlog('drag end: moved back inside the screen ->', { x: dropped.x, y: dropped.y });
       }
@@ -2020,7 +1942,14 @@ export function createOverlay(
       // is already correct in the window between construction and
       // `ready-to-show` — which is precisely when a renderer booting into a
       // hidden dog asks for it.
-      return { scale: currentScale, box, facing, hidden: !wantShown, still };
+      return {
+        scale: currentScale,
+        box,
+        facing,
+        hidden: !wantShown,
+        still,
+        shift: currentMetrics.shift ?? 0
+      };
     },
 
     reportCursorIfOutside(): boolean {

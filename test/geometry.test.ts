@@ -18,7 +18,9 @@ import {
   bubbleFontPx,
   bubbleReservePx,
   BUBBLE_EXTRA_MAX_PX,
-  BUBBLE_SIDE_HOLD_PX,
+  FRAME_SIDE_PX,
+  frameMetrics,
+  frameShift,
   bottomRightOf,
   bubbleExtraPx,
   clampRectInsideWorkAreas,
@@ -1862,13 +1864,13 @@ const colsBetween = (
  * Mac QA 2026-11-20, row 5.9i: a bark that resized the window glitched for a
  * frame or two (the dog drawn off his place, the bubble clipped or wrapped),
  * because the window frame and its content commit separately. So the window
- * holds `BUBBLE_SIDE_HOLD_PX` a side at all times and a bark that fits in it
- * makes no window call (`applyBubble`). This is the table that says which
- * barks fit: every one Walder says in any language, at every size, at home and
- * with his ink flush against either side of the screen (where the on-screen
- * part of the window, not the window, is what the bubble gets: `site`).
+ * is one fixed frame per scale (`frameMetrics`), placed on screen
+ * (`frameShift`), and nothing a bubble, a box or `…zzz` says resizes it. This
+ * is the proof that the frame is the largest envelope any of them can need:
+ * every bubble Walder says in any language, every box of the sheet, `…zzz`,
+ * at every size, display scale factor and spot.
  */
-describe('the side hold covers every everyday bark', () => {
+describe('the frame holds every bubble, every box and …zzz', () => {
   const sheet = validateSheet(shipped);
   const side = Math.max(
     ...Object.keys(sheet.palettes).map(
@@ -1876,8 +1878,9 @@ describe('the side hold covers every everyday bark', () => {
     )
   );
   const [width, height] = sheet.boxes['stand'] ?? [0, 0];
-  const box: BoxSize = { width, height, ink: { top: 0, side } };
-  const area: Rect = { x: 0, y: 25, width: 1728, height: 1092 };
+  const stand: BoxSize = { width, height, ink: { top: 0, side } };
+  const SCALES = [1, 2, 3];
+  const DPRS = [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3];
 
   const everything = (lang: Language): string[] => {
     setLanguage(lang);
@@ -1890,11 +1893,6 @@ describe('the side hold covers every everyday bark', () => {
         ...['Fable', 'Opus', 'Sonnet'].map((model) =>
           t('bubble.nudge', { label: t('bubble.barkLabel.modelWeekly', { model }), pct: 100 })
         ),
-        // Every other `kind: 'window'` row reaches `barkableBuckets` under its
-        // card label (`barkLabel` → `displayLabel`); the credits rows (Codex,
-        // Cursor on-demand) say the same sentence when they run out
-        // (`exhaustionText`). Known labels only: Gemini's other windows and an
-        // unknown Claude key are sent as the provider names them.
         ...(
           [
             'bucket.codexWeekly',
@@ -1931,109 +1929,135 @@ describe('the side hold covers every everyday bark', () => {
     }
   };
 
-  /** The widest the window must be a side for `text`, over sizes and spots. */
-  const worst = (text: string): number => {
-    let most = 0;
-    for (const scale of [1, 2, 3]) {
-      const rest = boxMetrics(scale, box, true, 0);
-      // Flush is where his drawn ink is, which a fractional scale factor moves.
-      const spots = [1, 1.25, 1.5, 2].flatMap((dpr) => {
-        const inset = drawnInkInset({ metrics: rest, scale, box, standBox: box, dpr });
-        return [area.x + area.width - rest.width + inset.right, area.x - inset.left];
-      });
-      for (const restX of [bottomRightOf(area, rest.width, rest.height, EDGE_MARGIN).x, ...spots]) {
-        const site = { restX, areaX: area.x, areaWidth: area.width };
-        most = Math.max(most, bubbleExtraPx(bubbleReserveColumns(text, 1), scale, box, site));
+  it('is one size per scale: the standing window, its reserve, and the cap a side', () => {
+    expect(FRAME_SIDE_PX).toBe(BUBBLE_EXTRA_MAX_PX);
+    for (const scale of SCALES) {
+      const rest = boxMetrics(scale, stand, true, 0);
+      for (const shift of [-120, -4, 0, 4, 120]) {
+        const frame = frameMetrics(scale, stand, shift);
+        expect({ width: frame.width, height: frame.height }, `scale ${scale}`).toEqual({
+          width: rest.width + 2 * FRAME_SIDE_PX,
+          height: rest.height
+        });
       }
     }
-    return most;
-  };
-
-  it('holds 216 px a side at every scale (owner, 2026-11-20)', () => {
-    expect(BUBBLE_SIDE_HOLD_PX).toBe(216);
+    expect([1, 2, 3].map((scale) => frameMetrics(scale, stand).width)).toEqual([328, 416, 504]);
+    expect([1, 2, 3].map((scale) => frameMetrics(scale, stand).height)).toEqual([120, 198, 274]);
   });
 
-  /*
-   * The Codex and Claude done / waiting barks — every string in the 5.9i
-   * captures — fit in every language, at every size, at home and flush.
-   */
-  it('fits every hook done and waiting bark, everywhere', () => {
+  it('holds every box of the sheet, and …zzz over the sleeping one, at every scale', () => {
+    for (const name of ['stand', 'sleep', 'lie', 'lie_down']) {
+      const [w, h] = sheet.boxes[name] ?? [0, 0];
+      expect(w, name).toBeLessThanOrEqual(width);
+      for (const scale of SCALES) {
+        const frame = frameMetrics(scale, stand);
+        // With the bubble reserve above him: every box, the sleeping one's `…zzz` too.
+        expect(h * scale + bubbleReservePx(scale), `${name} scale ${scale}`).toBeLessThanOrEqual(frame.height);
+      }
+    }
+  });
+
+  it('gives every bubble, in every language, the room it can ask for, at every size', () => {
+    const pathological = 'W'.repeat(400);
     for (const lang of LANGUAGES) {
-      setLanguage(lang);
-      try {
-        for (const tool of ['Claude', 'Codex']) {
-          for (const text of [t('bubble.hookWaiting', { tool }), t('bubble.hookDone', { tool })]) {
-            expect(worst(text), `${lang}: ${text}`).toBeLessThanOrEqual(BUBBLE_SIDE_HOLD_PX);
+      for (const text of [...everything(lang), pathological]) {
+        for (const scale of SCALES) {
+          const columns = bubbleReserveColumns(text, 1);
+          expect(bubbleExtraPx(columns, scale, stand), `${lang} ${scale}: ${text}`).toBeLessThanOrEqual(FRAME_SIDE_PX);
+        }
+      }
+    }
+  });
+
+  /** The work areas he is tried on: a laptop, a 1440 one, a narrow one, one to the right of another. */
+  const AREAS: Rect[] = [
+    { x: 0, y: 25, width: 1728, height: 1092 },
+    { x: 0, y: 25, width: 1440, height: 875 },
+    { x: 0, y: 0, width: 600, height: 800 },
+    { x: 1728, y: 0, width: 1920, height: 1040 }
+  ];
+
+  it('lies on the work area at home at every size and display scale factor: 0 px past an edge', () => {
+    for (const area of AREAS) {
+      for (const scale of SCALES) {
+        const rest = boxMetrics(scale, stand, true, 0);
+        for (const dpr of DPRS) {
+          const home = bottomRightOf(area, rest.width, rest.height, EDGE_MARGIN);
+          const frame = frameMetrics(scale, stand);
+          const shift = frameShift(home.x, frame, area, dpr);
+          const x = home.x - FRAME_SIDE_PX - shift;
+          const label = `${area.width} scale ${scale} dpr ${dpr}`;
+          expect(x, label).toBeGreaterThanOrEqual(area.x);
+          expect(x + frame.width, label).toBeLessThanOrEqual(area.x + area.width);
+          expect(home.y + frame.height, label).toBeLessThanOrEqual(area.y + area.height);
+        }
+      }
+    }
+  });
+
+  it('keeps his resting window in the frame, on the device grid, and the frame on the area wherever that window is', () => {
+    for (const area of AREAS) {
+      for (const scale of SCALES) {
+        const rest = boxMetrics(scale, stand, true, 0);
+        const frame = frameMetrics(scale, stand);
+        for (const dpr of DPRS) {
+          for (let restX = area.x - rest.pad; restX <= area.x + area.width - rest.width + rest.pad; restX++) {
+            const shift = frameShift(restX, frame, area, dpr);
+            const x = restX - FRAME_SIDE_PX - shift;
+            const label = `${area.width} scale ${scale} dpr ${dpr} at ${restX}`;
+            // His resting window, and so every box drawn in it, is in the frame.
+            if (Math.abs(shift) > FRAME_SIDE_PX) throw new Error(`${label}: shift ${shift}`);
+            // Whole device pixels, so the renderer moves him exactly by it.
+            if (Math.abs(shift * dpr - Math.round(shift * dpr)) > 1e-9) throw new Error(`${label}: shift ${shift}`);
+            // Wherever his resting window is on the area, so is the frame;
+            // past a side, by no more than that window is.
+            const past = Math.max(0, area.x - restX, restX + rest.width - (area.x + area.width));
+            if (area.width >= frame.width) {
+              if (x < area.x - past || x + frame.width > area.x + area.width + past) {
+                throw new Error(`${label}: frame ${x}..${x + frame.width}`);
+              }
+            }
           }
         }
-      } finally {
-        setLanguage('en');
       }
     }
   });
 
-  /*
-   * The barks a 216 px hold does not cover, as measured: the diagnostics and
-   * dev notices and the two first-launch hellos, nothing else, in any
-   * language. Each still gets its one line through the one widening it always
-   * had, and keeps that widening's one frame-versus-content glitch (owner,
-   * 2026-11-20). Every usage bark of every provider, the update, up-to-date
-   * and logged-out notices, the hook notices and the login intro fit. Pinned
-   * so the list moves only with a decision.
-   */
-  const OVER_HOLD: Record<Language, string[]> = {
-    en: ['Hello. Click the bone in your menu bar.'],
-    da: [
-      'Diagnostik kopieret til udklipsholderen',
-      'Udviklerbuild: afslut, så npm run dev',
-      'Hej. Klik på knoglen i din menulinje.'
-    ],
-    'zh-CN': [],
-    hi: [],
-    es: [
-      'Build de desarrollo: salir y npm run dev',
-      'Hola. Haz clic en el hueso de la barra de menús.',
-      'Hola. Haz clic en el hueso del área de notificación.'
-    ],
-    fr: [
-      'Diagnostic copié dans le presse-papiers',
-      'Build de dev\u00a0: quitter, puis npm run dev',
-      'Bonjour. Cliquez sur l’os dans la barre des menus.',
-      'Bonjour. Cliquez sur l’os dans la zone de notification.'
-    ],
-    de: [
-      'Diagnose in die Zwischenablage kopiert',
-      'Hallo. Klicken Sie auf den Knochen in der Menüleiste.',
-      'Hallo. Klicken Sie auf den Knochen im Infobereich.'
-    ]
-  };
-
-  /** Only these may exceed the hold: the bug-report and dev notices and the hellos. */
-  const MAY_WIDEN = [
-    'bubble.bugReportCopied',
-    'bubble.devRestart',
-    'bubble.introHello',
-    'bubble.introHelloTray'
-  ] as const;
-
-  it('pins only the bug-report, dev and hello notices as over the hold', () => {
-    for (const lang of LANGUAGES) {
-      setLanguage(lang);
-      try {
-        const allowed = new Set<string>(MAY_WIDEN.map((key) => t(key)));
-        for (const text of OVER_HOLD[lang]) expect(allowed.has(text), `${lang}: ${text}`).toBe(true);
-      } finally {
-        setLanguage('en');
+  it('is centred on him wherever there is room, mid-screen', () => {
+    const area = AREAS[0] as Rect;
+    for (const scale of SCALES) {
+      const frame = frameMetrics(scale, stand);
+      for (const restX of [FRAME_SIDE_PX, 600, area.width - boxMetrics(scale, stand, true, 0).width - FRAME_SIDE_PX]) {
+        for (const dpr of DPRS) expect(frameShift(restX, frame, area, dpr), `${scale} ${restX} ${dpr}`).toBe(0);
       }
     }
   });
 
-  for (const lang of LANGUAGES) {
-    it(`${lang}: every bark fits the hold except the pinned few`, () => {
-      const over = everything(lang).filter((text) => worst(text) > BUBBLE_SIDE_HOLD_PX);
-      expect([...new Set(over)]).toEqual(OVER_HOLD[lang]);
-    });
-  }
+  it('draws his ink at the same place in his resting window, whatever shift the frame takes', () => {
+    for (const name of ['stand', 'sleep', 'lie', 'lie_down']) {
+      const [w, h] = sheet.boxes[name] ?? [0, 0];
+      const box: BoxSize = { width: w, height: h, ink: { top: 0, side } };
+      for (const scale of SCALES) {
+        const rest = boxMetrics(scale, stand, true, 0);
+        for (const dpr of DPRS) {
+          const at = (shift: number): Required<RectInset> => {
+            const inset = drawnInkInset({ metrics: frameMetrics(scale, stand, shift), scale, box, standBox: stand, dpr });
+            return {
+              left: inset.left - FRAME_SIDE_PX - shift,
+              right: inset.right - FRAME_SIDE_PX + shift,
+              top: inset.top,
+              bottom: inset.bottom
+            };
+          };
+          const base = drawnInkInset({ metrics: rest, scale, box, standBox: stand, dpr });
+          for (const shift of [-120, -40, -4, 0, 4, 40, 120]) {
+            if (Math.abs(shift * dpr - Math.round(shift * dpr)) > 1e-9) continue;
+            expect(at(shift), `${name} scale ${scale} dpr ${dpr} shift ${shift}`).toEqual(base);
+          }
+        }
+      }
+    }
+  });
 });
 
 describe('no bark Walder can produce is ever cut', () => {

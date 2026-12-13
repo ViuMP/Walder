@@ -209,6 +209,13 @@ export interface ModePayload {
    * business reading — the query belongs to the window doing the drawing.
    */
   readonly still: boolean;
+  /**
+   * Where he stands in the window, in logical px right of its centre
+   * (`OverlayMetrics.shift`): the window is a fixed frame placed on screen,
+   * and near a side of it he moves inside the frame instead of the frame
+   * moving. State, carried on every `mode:set`; one is sent whenever it changes.
+   */
+  readonly shift: number;
 }
 
 /** Which way the dog is looking. Main decides; see `core/facing.ts`. */

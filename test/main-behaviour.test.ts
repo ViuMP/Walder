@@ -45,7 +45,6 @@ function fakeOverlay(): { overlay: Overlay; sent: unknown[]; visible: boolean[] 
   const overlay = {
     win: { isDestroyed: () => false, webContents: {} },
     applyBox: () => undefined,
-    applyBubble: () => undefined,
     setVisible: (shown: boolean) => {
       visible.push(shown);
     },
@@ -262,25 +261,24 @@ describe('createBehaviour — a pet refreshes the usage', () => {
  * settings-file write per click), and one never read back.
  */
 /**
- * Mac QA 2026-11-20: the bark's first frame must be laid out for the window it
- * will have. Main widens the window, and `resize` says where it put it
- * (`window:bounds`, pinned in `overlay-window.test.ts`), both before the text
- * goes out, so the renderer has the new rect before it paints the bubble.
+ * Mac QA 2026-11-20 and the fixed frame: the window holds every bubble, so a
+ * bark is the scene alone. Nothing else is asked of the window, before or
+ * after it (a resize there showed the dog off his place for a frame).
  */
-describe('createBehaviour — a bark widens the window before it is sent', () => {
-  it('applyBubble, then the bubble scene', () => {
+describe('createBehaviour — a bark is sent with no window call', () => {
+  it('the bubble scene, and nothing else', () => {
     const order: string[] = [];
     const { overlay } = fakeOverlay();
     const recording = {
       ...overlay,
-      applyBubble: (columns: number) => order.push(`widen ${columns > 0}`),
+      applyBox: () => order.push('box'),
       send: (_channel: string, payload: unknown) => {
         if ((payload as { type?: string }).type === 'bubble') order.push('bubble');
       }
     } as unknown as Overlay;
     const behaviour = createBehaviour({ getOverlay: () => recording });
     behaviour.onUsage(fiveHour(81));
-    expect(order).toEqual(['widen true', 'bubble']);
+    expect(order.filter((step) => step !== 'box')).toEqual(['bubble']);
     behaviour.stop();
   });
 });
@@ -891,13 +889,13 @@ describe('createBehaviour — coming back to the terminal', () => {
     behaviour.stop();
   });
 
-  // QA 5.9i glitch C: narrowed first, the resize repainted the old text wrapped.
-  it('clears the bubble before the window narrows', () => {
+  // QA 5.9i glitch C: a window narrowed under the bubble repainted the old
+  // text wrapped. The clear is the scene alone now: no window to narrow.
+  it('clears the bubble with the scene alone', () => {
     const order: string[] = [];
     const { overlay } = fakeOverlay();
     const recording = {
       ...overlay,
-      applyBubble: (columns: number) => order.push(columns > 0 ? 'widen' : 'narrow'),
       send: (_channel: string, payload: unknown) => {
         const p = payload as { type?: string; kind?: string };
         if (p.type === 'bubble') order.push(p.kind === 'none' ? 'clear' : 'bubble');
@@ -907,7 +905,7 @@ describe('createBehaviour — coming back to the terminal', () => {
     behaviour.onHook({ kind: 'done', source: 'claude' });
     past();
     behaviour.onSeen('claude');
-    expect(order).toEqual(['widen', 'bubble', 'clear', 'narrow']);
+    expect(order).toEqual(['bubble', 'clear']);
     behaviour.stop();
   });
 

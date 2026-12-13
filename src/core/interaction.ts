@@ -190,7 +190,7 @@ export function cursorOffWindow(reading: HoverCursorPayload): boolean {
 /**
  * How far outside his column the move filter (`before-mouse-event` in
  * `main/overlay-window.ts`) still lets moves through to the page, in points.
- * His column is the window without the side hold, but the renderer draws him
+ * His column is the window without the frame's side room, but the renderer draws him
  * at a whole number of device pixels per sprite pixel and the hit test reaches
  * one sprite pixel past the ink, so with ink to the box edge the hit area can
  * pass the column by up to 1.4 px (Medium at 125 %;

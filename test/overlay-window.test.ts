@@ -408,7 +408,15 @@ const DISPLAY = {
 const HOME_WORK_AREA = DISPLAY.workArea;
 host.displays = [DISPLAY];
 
-const { createOverlay, PAINT_SIGNAL_GRACE_MS } = await import('../src/main/overlay-window');
+const overlayModule = await import('../src/main/overlay-window');
+const { PAINT_SIGNAL_GRACE_MS } = overlayModule;
+/** The overlay built last: `rest` reads where he stands in its frame. */
+let latest: ReturnType<typeof overlayModule.createOverlay> | null = null;
+/** `createOverlay`, remembering the overlay for `rest`. */
+const createOverlay: typeof overlayModule.createOverlay = (...args) => {
+  latest = overlayModule.createOverlay(...args);
+  return latest;
+};
 const { FORWARD_MARGIN_PX } = await import('../src/core/interaction');
 const { SIZE_BLANK_GRACE_MS, onSizeMessage, onSizePaint } = await import(
   '../src/core/size-change'
@@ -416,28 +424,52 @@ const { SIZE_BLANK_GRACE_MS, onSizeMessage, onSizePaint } = await import(
 const { DEFAULTS } = await import('../src/main/store');
 const { CH, CLICK_SLOP_PX, SCALE_BY_SIZE } = await import('../src/main/ipc');
 const {
-  BUBBLE_SIDE_HOLD_PX: HOLD,
+  FRAME_SIDE_PX: HOLD,
   boxMetrics,
   bubbleExtraPx,
   coveredByWorkAreas,
   drawnInkInset,
+  frameMetrics,
   inkInset,
   spriteFit,
   spriteLayout
 } = await import('../src/core/geometry');
 
 /**
- * The resting rect a window holds: the window is `HOLD` wider a side than the
- * dog's resting window at every scale (owner, 2026-11-20), and every position
- * the tests pin — saved, home, ink, anchors — is the resting one. Exact for any
- * window with no bubble wider than the hold up; a test with one says so.
+ * The resting rect a window holds: the window is a frame `HOLD` wider a side
+ * than the dog's resting window at every scale, and he stands `shift` right of
+ * its centre (the frame is placed on screen, `frameShift`). Every position the
+ * tests pin — saved, home, ink, anchors — is the resting one. The shift is the
+ * one the overlay built last has now, so `b` is its window.
  */
-const rest = (b: Rect): Rect => ({ x: b.x + HOLD, y: b.y, width: b.width - 2 * HOLD, height: b.height });
-/** The size of the window that holds a resting window of `size`. */
+const rest = (b: Rect): Rect => ({
+  x: b.x + HOLD + (latest?.currentMode().shift ?? 0),
+  y: b.y,
+  width: b.width - 2 * HOLD,
+  height: b.height
+});
+/** The size of the frame that holds a resting window of `size`. */
 const heldSize = (size: { width: number; height: number }): { width: number; height: number } => ({
   width: size.width + 2 * HOLD,
   height: size.height
 });
+/**
+ * A bark of `columns` columns (0: its clearing), as the behaviour sends it:
+ * only the scene, since the frame holds every bubble and main makes no window
+ * call for one.
+ */
+const bark = (overlay: { send(channel: string, payload: unknown): void }, columns: number): void =>
+  overlay.send(
+    CH.scene,
+    columns > 0 ? { type: 'bubble', kind: 'hook', text: 'x'.repeat(columns) } : { type: 'bubble', kind: 'none' }
+  );
+/**
+ * A resize where he stands: a Size pick of the size he has, which since the
+ * fixed frame is the one call that asks the window for its size again (a box
+ * change used to, and is no window call now).
+ */
+const resizeHere = (overlay: { applySize(scale: number): void; currentMode(): { scale: number } }): void =>
+  overlay.applySize(overlay.currentMode().scale);
 const { devicePixelScale } = await import('../src/sprites/raster');
 const { MAX_RENDERER_RELOADS } = await import('../src/main/hover-panel');
 const { setLogSink, setVerbose } = await import('../src/main/log');
@@ -831,7 +863,7 @@ describe('a size change with a bubble up', () => {
     // Wide enough to widen the window at all three scales, by a different
     // amount at each (76 / 51 / 25 px a side on the 72 px stand box).
     const columns = 30;
-    overlay.applyBubble(columns);
+    bark(overlay, columns);
 
     const savedX = (): number | undefined =>
       (store.get('positions') as Record<string, { x: number }>)[key]?.x;
@@ -841,43 +873,35 @@ describe('a size change with a bubble up', () => {
       const extra = bubbleExtraPx(columns, scale, BOXES.stand);
       expect(extra, size).toBeGreaterThan(0);
       expect(savedX(), size).toBe(restX);
-      // Mid-screen every one of them fits the side hold, which is all the
-      // window widens by; the resting x is the point either way.
-      expect(overlay.win.getBounds().x, size).toBe(restX - Math.max(HOLD, extra));
+      // Mid-screen the frame is centred on him and holds every one of them.
+      expect(extra, size).toBeLessThanOrEqual(HOLD);
+      expect(overlay.win.getBounds().x, size).toBe(restX - HOLD);
     }
   });
 
-  // The same drift, where the window really is widened differently at each
-  // scale: a bark past the side hold at home (45 columns want 224 a side at
-  // Small, less than the hold at Medium and Large), which grows and shrinks
-  // from the right edge (audit X1) and must land on each size's home.
-  it('keeps the resting x with a bark wider than the hold up, at home, at every scale', () => {
+  // At home, where the frame stops at the screen's edge and he stands right of
+  // its centre by a different amount at each scale: a Size change grows and
+  // shrinks from his right edge (audit X1) and must land on each size's home,
+  // with the frame on screen at every one.
+  it('keeps the resting x with a bark up, at home, at every scale, the frame on screen', () => {
     const area = DISPLAY.workArea;
     const key = `${DISPLAY.id}:${DISPLAY.bounds.width}x${DISPLAY.bounds.height}`;
     const store = fakeStore();
     const overlay = createOverlay(store, SCALE_BY_SIZE.small, BOXES, NO_GAP);
-    const columns = 45;
-    overlay.applyBubble(columns);
+    bark(overlay, 45);
     const savedX = (): number | undefined =>
       (store.get('positions') as Record<string, { x: number }>)[key]?.x;
-    const extras: number[] = [];
     for (const size of ['medium', 'large', 'small', 'large', 'small'] as const) {
       const scale = SCALE_BY_SIZE[size];
       overlay.applySize(scale);
       const resting = boxMetrics(scale, BOXES.stand, true, 0);
       const home = area.x + area.width - resting.width - 16;
-      const extra = Math.max(
-        HOLD,
-        bubbleExtraPx(columns, scale, BOXES.stand, { restX: home, areaX: area.x, areaWidth: area.width })
-      );
-      extras.push(extra);
+      const b = overlay.win.getBounds();
       expect(savedX(), size).toBe(home);
-      expect(overlay.win.getBounds().x, size).toBe(home - extra);
-      expect(overlay.win.getBounds().width, size).toBe(resting.width + 2 * extra);
+      expect(rest(b).x, size).toBe(home);
+      expect(b.x + b.width, size).toBe(area.x + area.width);
+      expect(b.width, size).toBe(resting.width + 2 * HOLD);
     }
-    // Past the hold at Small only: the widening really differs between sizes.
-    expect(extras[2]).toBeGreaterThan(HOLD);
-    expect(extras[0]).toBe(HOLD);
   });
 });
 
@@ -892,7 +916,7 @@ describe('a size change with a bubble up', () => {
  * screen (`bubbleExtraPx` in `core/geometry.ts` has the numbers).
  */
 describe('a size change with a bubble up at the right edge', () => {
-  it('lands him at home and widens until the on-screen part holds the bubble', () => {
+  it('lands him at home, and the frame, on screen, holds the bubble', () => {
     const area = DISPLAY.workArea;
     const largeMetrics = boxMetrics(SCALE_BY_SIZE.large, BOXES.stand, true, 0);
     const large = largeMetrics.width;
@@ -903,31 +927,26 @@ describe('a size change with a bubble up at the right edge', () => {
     const overlay = createOverlay(store, SCALE_BY_SIZE.small, BOXES, NO_GAP);
     // `Hello. Click the bone in your menu bar.` on one line.
     const columns = 39;
-    overlay.applyBubble(columns);
+    bark(overlay, columns);
     overlay.applySize(SCALE_BY_SIZE.large);
 
     const bounds = overlay.win.getBounds();
     const onScreen = Math.min(bounds.x + bounds.width, area.x + area.width) - bounds.x;
-    // As wide as the window the bubble would have had fully on screen, to
-    // within the pixel the symmetric widening rounds up by…
-    const whole = large + 2 * bubbleExtraPx(columns, SCALE_BY_SIZE.large, BOXES.stand);
-    expect(onScreen).toBeGreaterThanOrEqual(whole - 1);
-    // …the resting window is 16 px in from the right edge, as Reset puts it…
+    // The whole frame is on screen, and it is as wide as the window the
+    // bubble would have had widened for it…
+    expect(onScreen).toBe(bounds.width);
+    expect(onScreen).toBeGreaterThanOrEqual(large + 2 * bubbleExtraPx(columns, SCALE_BY_SIZE.large, BOXES.stand));
+    // …and the resting window is 16 px in from the right edge, as Reset puts it.
     const settled = area.x + area.width - large - 16;
-    expect(inkInset(largeMetrics).right).toBeGreaterThan(0);
     const saved = (store.get('positions') as Record<string, { x: number }>)[key]?.x;
     expect(saved).toBe(settled);
-    // …and the window is widened symmetrically about that resting spot.
-    expect(bounds.x + (bounds.width - large) / 2).toBe(settled);
+    expect(rest(bounds).x).toBe(settled);
   });
 
-  // Rewritten 2026-11-16 (the owner: he is never outside the screen). This
-  // was 'still widens on screen for a Large dog the owner parked off the
-  // edge': the drag rule let him hang off with 80 px of dog on screen, the
-  // launch restored him there, and the bubble was not to move him. He cannot
-  // be off the edge now, so the launch pulls him in — and the half that still
-  // matters is kept: the bubble does not move him and still gets its room,
-  // with the widened window hanging off the edge his ink is flush with.
+  // Rewritten 2026-11-16 (the owner: he is never outside the screen): a Large
+  // dog saved off the edge is pulled in at launch, and the bubble does not
+  // move him and still gets its room, the frame stopping at the edge his ink
+  // is flush with.
   it('pulls a Large dog saved off the edge in at launch; the bubble then gets its room without moving him', () => {
     const area = DISPLAY.workArea;
     const largeMetrics = boxMetrics(SCALE_BY_SIZE.large, BOXES.stand, true, 0);
@@ -940,14 +959,19 @@ describe('a size change with a bubble up at the right edge', () => {
     const flush = area.x + area.width - large + inkInset(largeMetrics).right;
     expect(flush).toBe(1200);
     expect(rest(overlay.win.getBounds()).x).toBe(flush);
+    const before = { ...overlay.win.getBounds() };
     const columns = 39;
-    overlay.applyBubble(columns);
+    bark(overlay, columns);
 
     const bounds = overlay.win.getBounds();
+    expect(bounds).toEqual(before);
     const onScreen = Math.min(bounds.x + bounds.width, area.x + area.width) - bounds.x;
-    const whole = large + 2 * bubbleExtraPx(columns, SCALE_BY_SIZE.large, BOXES.stand);
-    expect(onScreen).toBeGreaterThanOrEqual(whole - 1);
-    expect(bounds.x + (bounds.width - large) / 2).toBe(flush);
+    // The frame stops where his box does: past the edge by no more than his
+    // transparent side columns.
+    expect(bounds.width - onScreen).toBeLessThanOrEqual(inkInset(largeMetrics).right);
+    expect(onScreen).toBeGreaterThanOrEqual(
+      large + 2 * bubbleExtraPx(columns, SCALE_BY_SIZE.large, BOXES.stand) - inkInset(largeMetrics).right
+    );
     expect(bounds.y).toBe(400);
   });
 });
@@ -1135,7 +1159,9 @@ describe('a size or box change at the screen corner', () => {
     expect(rest(overlay.win.getBounds()).x).toBe(flush);
     overlay.applyBox('stand');
     expect(rest(overlay.win.getBounds()).x).toBe(flush);
-    expect(savedAt(store)).toEqual({ x: flush, y: 500 });
+    // Nothing put him anywhere, so nothing was saved: the next launch pulls
+    // him in from the old spot the same way.
+    expect(savedAt(store)).toEqual({ x: parkedX, y: 500 });
   });
 });
 
@@ -1223,7 +1249,7 @@ describe('a size change at the corner at a fractional scale factor', () => {
     expect(savedAt(store)).toEqual({ x: bounds.x, y: bounds.y });
     createOverlay(store, SCALE_BY_SIZE.medium, BOXES, NO_GAP);
     const relaunched = host.built.at(-1) as Record<string, unknown>;
-    expect({ x: Number(relaunched['x']) + HOLD, y: relaunched['y'] }).toEqual({ x: bounds.x, y: bounds.y });
+    expect({ x: Number(relaunched['x']) + HOLD + (latest?.currentMode().shift ?? 0), y: relaunched['y'] }).toEqual({ x: bounds.x, y: bounds.y });
   });
 
   it('is the home corner at 100 % and at 125 %', () => {
@@ -1299,18 +1325,16 @@ describe('a resize under a still cursor', () => {
     host.sent.filter((entry) => entry.channel === CH.hoverCursor);
 
   /*
-   * Since the side hold (owner, 2026-11-20) an everyday bark does not resize
-   * the window, so the stale point cannot arise from one; a bark wider than
-   * the hold — 45 columns at the Small home spot wants 224 a side — still
-   * widens it once, and a box change narrows it back to the hold. Both go
-   * through `resize`, and both must say where the cursor is first.
+   * Since the fixed frame only a size change resizes the window; a bark or a
+   * box change makes no window call, so the stale point cannot arise from
+   * one. The size change must say where the cursor is first.
    */
   it('sends the cursor in the new window coordinates, before setBounds, both ways', () => {
     const overlay = createOverlay(fakeStore(), SCALE_BY_SIZE.small, BOXES, NO_GAP);
     const standing = overlay.win.getBounds();
-    // On the dog: the middle of the sprite, which is centred in the window.
+    // On the dog: the middle of his column, where he stands in the frame.
     host.cursor = {
-      x: standing.x + Math.round(standing.width / 2),
+      x: rest(standing).x + Math.round(rest(standing).width / 2),
       y: standing.y + standing.height - 10
     };
 
@@ -1333,18 +1357,14 @@ describe('a resize under a still cursor', () => {
         }
       ]);
     };
-    resizeThen(() => overlay.applyBubble(45), 'over the hold');
+    resizeThen(() => overlay.applySize(SCALE_BY_SIZE.medium), 'to medium');
     expect(overlay.win.getBounds().width).toBeGreaterThan(standing.width);
-    // Its clearing keeps the window, and so has nothing to say.
-    host.sent.length = 0;
-    overlay.applyBubble(0);
-    expect(cursorSends()).toEqual([]);
-    resizeThen(() => overlay.applyBox('lie'), 'back to the hold');
-    expect(rest(overlay.win.getBounds()).x).toBe(rest(standing).x);
-    expect(overlay.win.getBounds().width).toBe(standing.width);
+    resizeThen(() => overlay.applySize(SCALE_BY_SIZE.small), 'back to small');
+    expect(rest(overlay.win.getBounds())).toEqual(rest(standing));
+    expect(overlay.win.getBounds()).toEqual(standing);
   });
 
-  it('sends no cursor, and makes no window call, for a bark that fits the hold', () => {
+  it('sends no cursor, and makes no window call, for a bark or a box change', () => {
     const key = `${DISPLAY.id}:${DISPLAY.bounds.width}x${DISPLAY.bounds.height}`;
     const store = fakeStore({ positions: { [key]: { x: 600, y: 400 } } });
     const overlay = createOverlay(store, SCALE_BY_SIZE.small, BOXES, NO_GAP);
@@ -1352,96 +1372,79 @@ describe('a resize under a still cursor', () => {
     host.cursor = { x: standing.x + Math.round(standing.width / 2), y: standing.y + 100 };
     host.calls.length = 0;
     host.sent.length = 0;
-    for (const columns of [30, 0]) overlay.applyBubble(columns);
+    bark(overlay, 60);
+    overlay.applyBox('sleep');
+    bark(overlay, 0);
+    overlay.applyBox('stand');
     expect(host.calls).toEqual([]);
     expect(cursorSends()).toEqual([]);
     expect(overlay.win.getBounds()).toEqual(standing);
   });
 
-  it('says where it put the window, after setBounds, for a bark past the hold (Mac QA 2026-11-20)', () => {
+  it('says where it put the window, after setBounds, for a size change and nothing else (Mac QA 2026-11-20)', () => {
     // The renderer lays the bubble out from this until Chromium's own screenX
-    // and outerWidth catch up, which they do a bark frame after the resize.
-    // Sent from `resize`, so it is on the pipe before the bubble's `scene`.
-    // Nothing for its clearing, nor for any bark that fits: no resize.
+    // and outerWidth catch up. Nothing for a bark or a box change: no resize.
     const overlay = createOverlay(fakeStore(), SCALE_BY_SIZE.small, BOXES, NO_GAP);
-    for (const [columns, sends] of [
-      [45, 1],
-      [0, 0],
-      [30, 0]
-    ] as const) {
-      host.sent.length = 0;
-      const resizesBefore = host.bounds.length;
-      overlay.applyBubble(columns);
-      expect(
-        host.sent.filter((entry) => entry.channel === CH.windowBounds),
-        `columns ${columns}`
-      ).toEqual(
-        sends === 0
-          ? []
-          : [
-              {
-                channel: CH.windowBounds,
-                payload: { ...overlay.win.getBounds() },
-                setBoundsBefore: resizesBefore + 1
-              }
-            ]
-      );
-    }
+    const boundsSends = (): typeof host.sent =>
+      host.sent.filter((entry) => entry.channel === CH.windowBounds);
+    host.sent.length = 0;
+    bark(overlay, 60);
+    overlay.applyBox('sleep');
+    expect(boundsSends()).toEqual([]);
+    const resizesBefore = host.bounds.length;
+    overlay.applySize(SCALE_BY_SIZE.large);
+    expect(boundsSends()).toEqual([
+      {
+        channel: CH.windowBounds,
+        payload: { ...overlay.win.getBounds() },
+        setBoundsBefore: resizesBefore + 1
+      }
+    ]);
   });
 
   it('sends nothing mid-drag, where the drag owns the pointer', () => {
     const overlay = build();
     overlay.dragStart();
     host.sent.length = 0;
-    overlay.applyBubble(30);
+    overlay.applySize(SCALE_BY_SIZE.small);
     expect(cursorSends()).toEqual([]);
     overlay.dragEnd();
   });
 });
 
 /**
- * 2026-11-13 audit, M2: a bubble arriving or clearing mid-drag. `dragMove`
- * positions absolutely from the window the drag started with, so unless the
- * resize rebases that origin the dog jumps by the widening on the next move —
- * and a bubble clearing near the left edge let the clamp measure the wide rect
- * against the narrow ink, parking him wholly off screen and saving it.
+ * 2026-11-13 audit, M2: the window resized mid-drag. `dragMove` positions
+ * absolutely from the window the drag started with, so unless the resize
+ * rebases that origin the dog jumps by the change on the next move — and a
+ * window that narrowed near the left edge let the clamp measure the wide rect
+ * against the narrow ink, parking him wholly off screen and saving it. Since
+ * the fixed frame only a size change resizes it.
  */
 describe('a resize mid-drag', () => {
   const key = `${DISPLAY.id}:${DISPLAY.bounds.width}x${DISPLAY.bounds.height}`;
 
-  it('keeps the dog under the cursor when a bubble arrives', () => {
-    // At the Small home spot, where 45 columns want more than the side hold
-    // (224 a side): the one kind of bark that still widens the window.
-    const overlay = createOverlay(fakeStore(), SCALE_BY_SIZE.small, BOXES, NO_GAP);
+  it('keeps the dog where the size change put him on the next move', () => {
+    const store = fakeStore({ positions: { [key]: { x: 600, y: 400 } } });
+    const overlay = createOverlay(store, SCALE_BY_SIZE.small, BOXES, NO_GAP);
     overlay.dragStart();
     overlay.dragMove(0, -50);
-    const before = overlay.win.getBounds();
-    const restX = before.x + HOLD;
-
-    overlay.applyBubble(45);
-    const area = DISPLAY.workArea;
-    const extra = bubbleExtraPx(45, SCALE_BY_SIZE.small, BOXES.stand, {
-      restX,
-      areaX: area.x,
-      areaWidth: area.width
-    });
-    expect(extra).toBeGreaterThan(HOLD);
-    expect(overlay.win.getBounds().x).toBe(restX - extra);
+    overlay.applySize(SCALE_BY_SIZE.medium);
+    const resized = rest(overlay.win.getBounds());
     // The cursor has not moved: the same delta must leave him where he is.
     overlay.dragMove(0, -50);
-    expect(overlay.win.getBounds().x + extra).toBe(restX);
-    expect(overlay.win.getBounds().y).toBe(before.y);
+    expect(rest(overlay.win.getBounds())).toEqual(resized);
     overlay.dragEnd();
   });
 
-  it('a bubble that fits the hold mid-drag makes no window call', () => {
+  it('a bark or a box change mid-drag makes no window call', () => {
     const store = fakeStore({ positions: { [key]: { x: 600, y: 400 } } });
     const overlay = createOverlay(store, SCALE_BY_SIZE.medium, BOXES, NO_GAP);
     overlay.dragStart();
     overlay.dragMove(-50, 0);
     const before = overlay.win.getBounds();
     host.calls.length = 0;
-    overlay.applyBubble(40);
+    bark(overlay, 40);
+    overlay.applyBox('sleep');
     expect(host.calls).toEqual([]);
     overlay.dragMove(-50, 0);
     expect(overlay.win.getBounds()).toEqual(before);
@@ -1449,30 +1452,16 @@ describe('a resize mid-drag', () => {
     overlay.dragEnd();
   });
 
-  // Rewritten 2026-11-16 (the owner: he is never outside the screen). The
-  // old version dragged him to the one delta at which the stale wide rect
-  // still passed the lenient rule (exactly MIN_VISIBLE_PX of ink on screen)
-  // and asserted he kept at least that much. There is no such threshold now:
-  // dragged as far left as it goes after the bubble has cleared, he must be
-  // measured as the narrow window he is — his ink flush with the edge, not
-  // the widening's width inside it or outside it.
-  //
-  // Since the side hold (2026-11-20) a clear does not narrow the window, so
-  // the narrowing under a held dog is a box change after a bark wider than the
-  // hold (45 columns at the Small home spot): the window goes back from 224 a
-  // side to the hold, the same rebase.
+  // Rewritten 2026-11-16 (the owner: he is never outside the screen): dragged
+  // as far left as it goes after the window has narrowed under the drag, he
+  // must be measured as the narrow window he is — his ink flush with the
+  // edge. Since the fixed frame the narrowing is a size change.
   it('cannot park him off the left edge when the window narrows under the drag', () => {
     const store = fakeStore();
-    const overlay = createOverlay(store, SCALE_BY_SIZE.small, BOXES, NO_GAP);
+    const overlay = createOverlay(store, SCALE_BY_SIZE.large, BOXES, NO_GAP);
     const metrics = boxMetrics(SCALE_BY_SIZE.small, BOXES.stand, true, 0);
-    overlay.applyBubble(45);
-    const wide = overlay.win.getBounds();
-    expect(wide.width).toBeGreaterThan(heldSize(metrics).width);
-    // Its clearing keeps the wide window; the box change under the drag narrows it.
-    overlay.applyBubble(0);
-    expect(overlay.win.getBounds()).toEqual(wide);
     overlay.dragStart();
-    overlay.applyBox('lie');
+    overlay.applySize(SCALE_BY_SIZE.small);
     expect(overlay.win.getBounds().width).toBe(heldSize(metrics).width);
     overlay.dragMove(-10000, 0);
     overlay.dragEnd();
@@ -1484,21 +1473,14 @@ describe('a resize mid-drag', () => {
     expect(saved).toBe(b.x);
   });
 
-  // 2026-11-17 (review): the test above reads only the left inset, which a
-  // drag origin left at the old, wide size answers the same way — with the
-  // rebase's size taken out it still passed. The far edge is where a stale
-  // size shows: measured as the wide window he no longer has, he stops twice
-  // the widening short of the right edge. And since `dragMove` only ever lets
-  // the held size grow, a stale wide origin would last the rest of the drag.
+  // 2026-11-17 (review): the far edge is where a stale size shows: measured
+  // as the wide window he no longer has, he stops short of the right edge.
   it('measures the narrow window he has at the right edge too, once the window has narrowed', () => {
-    const store = fakeStore();
-    const overlay = createOverlay(store, SCALE_BY_SIZE.small, BOXES, NO_GAP);
+    const store = fakeStore({ positions: { [key]: { x: 300, y: 400 } } });
+    const overlay = createOverlay(store, SCALE_BY_SIZE.large, BOXES, NO_GAP);
     const metrics = boxMetrics(SCALE_BY_SIZE.small, BOXES.stand, true, 0);
-    overlay.applyBubble(45);
-    expect(overlay.win.getBounds().width).toBeGreaterThan(heldSize(metrics).width);
-    overlay.applyBubble(0);
     overlay.dragStart();
-    overlay.applyBox('lie');
+    overlay.applySize(SCALE_BY_SIZE.small);
     overlay.dragMove(10000, 0);
 
     const right = DISPLAY.workArea.x + DISPLAY.workArea.width;
@@ -1599,19 +1581,21 @@ describe('resetPosition', () => {
   it('stores, and lands once the bubble clears, the 16 px spot with a bubble up', () => {
     const store = fakeStore({ positions: { [key]: { x: 300, y: 300 } } });
     const overlay = createOverlay(store, SCALE_BY_SIZE.small, BOXES, NO_GAP);
-    overlay.applyBubble(30);
+    bark(overlay, 30);
     const extra = bubbleExtraPx(30, SCALE_BY_SIZE.small, BOXES.stand);
     expect(extra).toBeGreaterThan(0);
 
     overlay.resetPosition();
     expect((store.get('positions') as Record<string, unknown>)[key]).toEqual(home);
-    // Mid-bubble the window is widened symmetrically about the resting spot —
-    // by the side hold, which the bubble fits at home…
+    // Mid-bubble the frame is put around the resting spot, stopping at the
+    // screen's right edge; it holds the bubble…
     expect(extra).toBeLessThan(HOLD);
-    expect(overlay.win.getBounds().x).toBe(home.x - HOLD);
+    const b = overlay.win.getBounds();
+    expect(b.x + b.width).toBe(area.x + area.width);
+    expect(rest(b).x).toBe(home.x);
 
     // …so when it clears he is exactly 16 px from the right and bottom edges.
-    overlay.applyBubble(0);
+    bark(overlay, 0);
     const bounds = rest(overlay.win.getBounds());
     expect({ x: bounds.x, y: bounds.y }).toEqual(home);
     expect(area.x + area.width - (bounds.x + bounds.width)).toBe(16);
@@ -1815,11 +1799,13 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
     bubble = false,
     dpr = 1
   ): Rect {
+    // Every box is drawn in the standing box's window, at the bottom and
+    // centred (the fixed frame), with or without a bubble.
+    void bubble;
     const boxSize = BOXES[boxName];
-    const reserve = boxName !== 'sleep' || bubble;
-    const plain = boxMetrics(scale, boxSize, reserve, 0);
+    const plain = boxMetrics(scale, BOXES.stand, true, 0);
     const extra = Math.max(0, Math.round((b.width - plain.width) / 2));
-    const m = boxMetrics(scale, boxSize, reserve, extra);
+    const m = boxMetrics(scale, BOXES.stand, true, extra);
     const inset = drawnInkInset({ metrics: m, scale, box: boxSize, standBox: BOXES.stand, dpr });
     const width = m.width - inset.left - inset.right;
     const height = m.height - inset.top - inset.bottom;
@@ -2093,7 +2079,7 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       // And a relaunch puts him exactly there.
       createOverlay(store, MEDIUM, BOXES, NO_GAP);
       const relaunched = host.built.at(-1) as Record<string, unknown>;
-      expect({ x: Number(relaunched['x']) + HOLD, y: relaunched['y'] }).toEqual({ x: flushRight, y: flushBottom });
+      expect({ x: Number(relaunched['x']) + HOLD + (latest?.currentMode().shift ?? 0), y: relaunched['y'] }).toEqual({ x: flushRight, y: flushBottom });
     });
 
     it('a press and release with no move in between (a pet) moves nothing', () => {
@@ -2191,8 +2177,7 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       // is the window that is given a little more than that every time.
       const { overlay } = held();
       host.grant = (asked) => ({ ...asked, width: asked.width + 2, height: asked.height + 1 });
-      overlay.applyBox('sleep');
-      overlay.applyBox('stand');
+      resizeHere(overlay);
       const grown = rest(overlay.win.getBounds());
       expect({ width: grown.width, height: grown.height }).toEqual({
         width: medium.width + 2,
@@ -2358,9 +2343,8 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       overlay.dragEnd();
       expect(host.calls).toEqual([]);
       // A resize gives the window its metrics' size back, and then he reaches
-      // it. A box change: a bark no longer resizes the window (the side hold).
-      overlay.applyBox('lie');
-      overlay.applyBox('stand');
+      // it: a Size pick, since a bark or a box change no longer resizes it.
+      resizeHere(overlay);
       expect(rest(overlay.win.getBounds()).height).toBe(medium.height);
       overlay.dragStart();
       overlay.dragMove(0, -5000);
@@ -2373,16 +2357,13 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       overlay.dragMove(-5000, 0);
       const before = overlay.win.getBounds();
       const inkLeft = rest(before).x + inset.left;
-      // One that fits the side hold, even flush with the edge: no window call.
+      // Any bark, even flush with the edge: no window call.
       host.calls.length = 0;
-      overlay.applyBubble(40);
+      bark(overlay, 40);
+      bark(overlay, 60);
       expect(host.calls).toEqual([]);
       expect(overlay.win.getBounds()).toEqual(before);
-      // One past it widens the window, symmetrically about where he stands.
-      overlay.applyBubble(60);
-      const extra = (overlay.win.getBounds().width - medium.width) / 2;
-      expect(extra).toBeGreaterThan(HOLD);
-      expect(overlay.win.getBounds().x + extra + inset.left).toBe(inkLeft);
+      expect(rest(overlay.win.getBounds()).x + inset.left).toBe(inkLeft);
       // The pointer has not moved: the same delta leaves him there.
       host.calls.length = 0;
       overlay.dragMove(-5000, 0);
@@ -2408,7 +2389,6 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
    * on the code as it was, whose moves were `setPosition` calls.
    */
   describe('every move restates the size that was asked (the growth at 125 %)', () => {
-    const sleeping = boxMetrics(MEDIUM, BOXES.sleep, false, 0);
     const sizeOf = (r: Rect): { width: number; height: number } => ({
       width: r.width,
       height: r.height
@@ -2467,9 +2447,9 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       overlay.dragMove(0, 5000);
       overlay.dragEnd();
       host.grant = (asked) => ({ ...asked, height: asked.height + 2 });
-      path('the correction after a resize', ['setBounds', 'move'], () => overlay.applyBox('sleep'));
+      path('the correction after a resize', ['setBounds', 'move'], () => resizeHere(overlay));
       host.grant = null;
-      expect(host.moves.map((r) => sizeOf(rest(r)))).toEqual([{ width: sleeping.width, height: sleeping.height }]);
+      expect(host.moves.map((r) => sizeOf(rest(r)))).toEqual([mediumSize]);
 
       // A wake that finds him outside (the work area shrank with no event).
       DISPLAY.workArea = { ...area, height: area.height - 48 };
@@ -2478,11 +2458,8 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
 
       // Reset.
       path('a Reset', ['move'], () => overlay.resetPosition());
-      expect(host.moves.map((r) => sizeOf(rest(r)))).toEqual([{ width: sleeping.width, height: sleeping.height }]);
-      expect(sizeOf(rest(overlay.win.getBounds()))).toEqual({
-        width: sleeping.width,
-        height: sleeping.height
-      });
+      expect(host.moves.map((r) => sizeOf(rest(r)))).toEqual([mediumSize]);
+      expect(sizeOf(rest(overlay.win.getBounds()))).toEqual(mediumSize);
     });
 
     it('a long drag leaves the window the size that was asked, and he reaches the top edge flush', () => {
@@ -2516,7 +2493,7 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       const overlay = createOverlay(storeAt({ x: 600, y: 400 }), MEDIUM, BOXES, NO_GAP);
       // A bubble up before the press: it fits the side hold, so the window is
       // the held one, and so is the move.
-      overlay.applyBubble(30);
+      bark(overlay, 30);
       const widened = sizeOf(rest(overlay.win.getBounds()));
       expect(widened).toEqual(mediumSize);
       overlay.dragStart();
@@ -2525,23 +2502,17 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       expect(sizeOf(rest(overlay.win.getBounds()))).toEqual(widened);
 
       // The bubble clears under the held dog: the next move is the plain size.
-      overlay.applyBubble(0);
+      bark(overlay, 0);
       overlay.dragMove(20, 20);
       expect(sizeOf(rest(host.moves.at(-1) as Rect))).toEqual(mediumSize);
       expect(sizeOf(rest(overlay.win.getBounds()))).toEqual(mediumSize);
 
-      // He curls up mid-drag: the sleeping box's.
+      // He curls up mid-drag: still the frame's size, which no box changes.
       overlay.applyBox('sleep');
       overlay.dragMove(30, 30);
-      expect(sizeOf(rest(host.moves.at(-1) as Rect))).toEqual({
-        width: sleeping.width,
-        height: sleeping.height
-      });
+      expect(sizeOf(rest(host.moves.at(-1) as Rect))).toEqual(mediumSize);
       overlay.dragEnd();
-      expect(sizeOf(rest(overlay.win.getBounds()))).toEqual({
-        width: sleeping.width,
-        height: sleeping.height
-      });
+      expect(sizeOf(rest(overlay.win.getBounds()))).toEqual(mediumSize);
 
       // And a size change after the drop: the next drag moves the Large window.
       overlay.applyBox('stand');
@@ -2572,8 +2543,8 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
         overlay.applyBox('sleep');
         overlay.applyBox('stand');
         expect(rest(overlay.win.getBounds()), `sleep and wake, round ${round}`).toEqual(home);
-        overlay.applyBubble(30);
-        overlay.applyBubble(0);
+        bark(overlay, 30);
+        bark(overlay, 0);
         expect(rest(overlay.win.getBounds()), `a bark, round ${round}`).toEqual(home);
         // The machine wakes or is unlocked: he is inside, so nothing at all.
         host.calls.length = 0;
@@ -2641,8 +2612,7 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
     it('a window read back smaller than asked is held at the bottom-right corner as large as the move will ask it to be', () => {
       const overlay = createOverlay(storeAt({ x: 600, y: 400 }), MEDIUM, BOXES, NO_GAP);
       host.grant = (asked) => ({ ...asked, width: asked.width - 2, height: asked.height - 1 });
-      overlay.applyBox('sleep');
-      overlay.applyBox('stand');
+      resizeHere(overlay);
       host.grant = null;
       expect(rest(overlay.win.getBounds())).toMatchObject({ width: medium.width - 2, height: medium.height - 1 });
       overlay.dragStart();
@@ -2755,8 +2725,8 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
           overlay.applySize(MEDIUM);
           overlay.applyBox('sleep');
           overlay.applyBox('stand');
-          overlay.applyBubble(30);
-          overlay.applyBubble(0);
+          bark(overlay, 30);
+          bark(overlay, 0);
           return { ...rest(overlay.win.getBounds()) };
         };
         // The first round may move him by the rounding of where the drag
@@ -2936,7 +2906,7 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
             const store = storeAt({ x: 300, y: 300 });
             const overlay = createOverlay(store, scale, BOXES, NO_GAP);
             overlay.applyBox(boxName);
-            overlay.applyBubble(columns);
+            bark(overlay, columns);
             overlay.resetPosition();
             const resting = boxMetrics(scale, BOXES.stand, true, 0);
             expect(savedAt(store), label).toEqual({
@@ -2963,8 +2933,7 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
         const store = storeAt({ x: 600, y: 400 });
         const overlay = createOverlay(store, MEDIUM, BOXES, NO_GAP);
         host.grant = (asked) => ({ ...asked, height: asked.height + 2 });
-        overlay.applyBox('sleep');
-        overlay.applyBox('stand');
+        resizeHere(overlay);
         expect(rest(overlay.win.getBounds()).height, label).toBe(medium.height + 2);
         if (!keeps) host.grant = null;
         for (const round of [1, 2, 3]) {
@@ -3047,15 +3016,15 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
           overlay.applySize(next);
           scale = next;
           check('stand', false, `size ${next}`);
-          overlay.applyBubble(39);
+          bark(overlay, 39);
           check('stand', true, `size ${next} barking`);
-          overlay.applyBubble(0);
+          bark(overlay, 0);
           check('stand', false, `size ${next} quiet again`);
           overlay.applyBox('sleep');
           check('sleep', false, `size ${next} asleep`);
-          overlay.applyBubble(3);
+          bark(overlay, 3);
           check('sleep', true, `size ${next} zzz`);
-          overlay.applyBubble(0);
+          bark(overlay, 0);
           overlay.applyBox('lie');
           check('lie', false, `size ${next} lying`);
           overlay.applyBox('stand');
@@ -3070,28 +3039,17 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       const flush = right - large.width + inkInset(large).right;
       const overlay = createOverlay(storeAt({ x: flush, y: 400 }), LARGE, BOXES, NO_GAP);
       host.calls.length = 0;
-      // One that fits the side hold makes no window call at all…
-      overlay.applyBubble(39);
+      // No bark makes a window call, the longest included.
+      for (const columns of [39, 0, 60, 0]) bark(overlay, columns);
       expect(host.calls).toEqual([]);
       expect(rest(overlay.win.getBounds())).toEqual({ x: flush, y: 400, width: large.width, height: large.height });
-      // …and one past it widens the window about him, once.
-      overlay.applyBubble(60);
-      const b = overlay.win.getBounds();
-      expect(b.width).toBeGreaterThan(heldSize(large).width);
-      expect(b.x + (b.width - large.width) / 2).toBe(flush);
-      expect(b.y).toBe(400);
-      expect(host.calls).toEqual(['setBounds']);
-      // Its clearing keeps that window: no call, and he has not moved.
-      overlay.applyBubble(0);
-      expect(host.calls).toEqual(['setBounds']);
-      expect(overlay.win.getBounds()).toEqual(b);
     });
 
-    it('a zzz over a dog asleep against the top edge at 125 % brings the rows it uncovers on screen', () => {
-      // The one bubble that moves him. At 125 % a Medium dog is drawn 2.4 px
-      // per sprite pixel, taller asleep than his reserve-less window, which
-      // clips the top of him. The zzz adds the reserve, the clipped rows are
-      // drawn — and they would be above the work area.
+    it('a zzz over a dog asleep against the top edge at 125 % moves nothing: the frame holds all of him', () => {
+      // Until the fixed frame the sleeping window had no reserve, and at 125 %
+      // a Medium dog drawn taller than it was clipped; the …zzz added the
+      // reserve and had to bring the clipped rows down. The frame always has
+      // the room, so he is drawn whole asleep and nothing moves.
       DISPLAY.scaleFactor = 1.25;
       const overlay = createOverlay(storeAt({ x: 600, y: 300 }), MEDIUM, BOXES, NO_GAP);
       overlay.applyBox('sleep');
@@ -3099,17 +3057,14 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       overlay.dragMove(0, -5000);
       overlay.dragEnd();
       const asleep = { ...rest(overlay.win.getBounds()) };
-      expect(asleep.y).toBe(area.y);
       expect(inside(asleep, MEDIUM, 'sleep')).toBe(true);
-
-      overlay.applyBubble(3);
-      const dreaming = rest(overlay.win.getBounds());
-      expect(inside(dreaming, MEDIUM, 'sleep', true)).toBe(true);
-      expect(drawnInk(dreaming, MEDIUM, 'sleep', true, 1.25).y).toBe(area.y);
-      // Lower than he was, by the rows that were clipped.
-      expect(dreaming.y + dreaming.height).toBeGreaterThan(asleep.y + asleep.height);
-      overlay.applyBubble(0);
-      expect(inside(rest(overlay.win.getBounds()), MEDIUM, 'sleep')).toBe(true);
+      expect(rendered(asleep, MEDIUM, 'sleep').y).toBeGreaterThanOrEqual(area.y);
+      expect(rendered(asleep, MEDIUM, 'sleep').y).toBeLessThan(area.y + 1);
+      host.calls.length = 0;
+      bark(overlay, 3);
+      bark(overlay, 0);
+      expect(host.calls).toEqual([]);
+      expect(rest(overlay.win.getBounds())).toEqual(asleep);
     });
 
     /*
@@ -3121,21 +3076,22 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
     it('at the bottom edge, a window granted taller ends with his feet on the edge: one resize, one move', () => {
       const overlay = createOverlay(storeAt({ x: 600, y: bottom - small.height }), SMALL, BOXES, NO_GAP);
       host.grant = (asked) => ({ ...asked, height: asked.height + 2 });
-      // A bark that fits the side hold asks nothing, so nothing is granted.
+      // A bark asks nothing, so nothing is granted.
       for (const columns of [30, 0, 30, 0]) {
         host.calls.length = 0;
-        overlay.applyBubble(columns);
+        bark(overlay, columns);
         expect(host.calls, `columns ${columns}`).toEqual([]);
         const b = rest(overlay.win.getBounds());
         expect(b.y + b.height, `columns ${columns}`).toBe(bottom);
         expect(inside(b, SMALL, 'stand', columns > 0), `columns ${columns}`).toBe(true);
       }
-      // A box change and a size change the same.
-      for (const act of [
-        (): void => overlay.applyBox('sleep'),
-        (): void => overlay.applyBox('stand'),
-        (): void => overlay.applySize(MEDIUM)
-      ]) {
+      // Nor does a box change; a Size pick, of his own size or another, is the
+      // one resize, read back once and corrected once.
+      host.calls.length = 0;
+      overlay.applyBox('sleep');
+      overlay.applyBox('stand');
+      expect(host.calls).toEqual([]);
+      for (const act of [(): void => resizeHere(overlay), (): void => overlay.applySize(MEDIUM)]) {
         host.calls.length = 0;
         act();
         expect(host.calls).toEqual(['setBounds', 'move']);
@@ -3167,11 +3123,9 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       });
       expect(savedAt(store)).toEqual({ x: 600, y: bottom - medium.height - 2 });
 
-      // A box change saves the standing window he would wake into from that
-      // same top-left: the sleeping window as asked, 2 DIP up.
+      // A box change moves nothing and saves nothing: the frame is the same.
       overlay.applyBox('sleep');
-      const asleep = rest(overlay.win.getBounds());
-      expect(asleep.y + asleep.height).toBe(bottom);
+      expect(rest(overlay.win.getBounds())).toMatchObject({ x: 600, y: bottom - medium.height - 2 });
       expect(savedAt(store)).toEqual({ x: 600, y: bottom - medium.height - 2 });
 
       // Where a relaunch puts him: inside, his feet 2 DIP above the edge if
@@ -3184,7 +3138,6 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
 
     it('rebases a drag held through that correction by the move he really made', () => {
       const overlay = createOverlay(storeAt({ x: 600, y: 400 }), MEDIUM, BOXES, NO_GAP);
-      const sleeping = boxMetrics(MEDIUM, BOXES.sleep, false, 0);
       overlay.dragStart();
       // Exactly onto the bottom edge, so the pointer is asking for where he is.
       const down = bottom - medium.height - 400;
@@ -3192,14 +3145,14 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       expect(rest(overlay.win.getBounds()).y + medium.height).toBe(bottom);
 
       host.grant = (asked) => ({ ...asked, height: asked.height + 2 });
-      overlay.applyBox('sleep');
+      resizeHere(overlay);
       host.grant = null;
       const asleep = { ...rest(overlay.win.getBounds()) };
       expect(asleep).toEqual({
         x: 600,
-        y: bottom - sleeping.height - 2,
-        width: sleeping.width,
-        height: sleeping.height + 2
+        y: bottom - medium.height - 2,
+        width: medium.width,
+        height: medium.height + 2
       });
 
       // The pointer has not moved: the same delta is where he is.
@@ -3220,10 +3173,11 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       const floor = 400 + small.height;
       host.grant = (asked) => ({ ...asked, height: asked.height + 2 });
       host.calls.length = 0;
-      // Barks are no resize since the side hold: no call, no drift.
-      for (const columns of [30, 0, 30, 0]) overlay.applyBubble(columns);
-      expect(host.calls).toEqual([]);
+      // Barks and box changes are no resize: no call, no drift.
+      for (const columns of [30, 0, 30, 0]) bark(overlay, columns);
       for (const boxName of ['lie', 'stand', 'lie'] as const) overlay.applyBox(boxName);
+      expect(host.calls).toEqual([]);
+      for (let i = 0; i < 3; i++) resizeHere(overlay);
       expect(count('move')).toBe(0);
       expect(count('setBounds')).toBe(3);
       // The known fault, as on unpatched code: 2 DIP down per resize.
@@ -3233,23 +3187,14 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
 
     /*
      * 2026-11-17 (review). A window read back taller than its metrics was
-     * measured as the metrics' ink with the surplus added above his head.
-     * That is right while the box is drawn shorter than the window. Asleep at
-     * 125 % Medium he is drawn 139.2 tall in a 116 px window and clipped by
-     * it: in a taller window the extra rows are dog, his head is still at the
-     * window's top, and a correction at a top edge left it above the edge by
-     * the surplus (2 DIP under the measured grant, up to the 23 that were
-     * clipped under a window that grows per move).
+     * measured as the metrics' ink with the surplus added above his head,
+     * which was wrong for a box drawn taller than its window (asleep at 125 %
+     * Medium, clipped by the sleeping window). The frame holds every box whole,
+     * so the surplus is air above him: a correction at a top edge puts his
+     * drawn head on the edge, at most the surplus below it, never above it.
      */
-    describe('a box drawn taller than its window, in a window granted taller (125 %)', () => {
-      const sleeping = boxMetrics(MEDIUM, BOXES.sleep, false, 0);
+    describe('asleep at 125 % in a window granted taller', () => {
       const lowered = { ...area, y: area.y + 40, height: area.height - 40 };
-      /**
-       * Asleep at 125 % Medium, in a window `surplus` DIP taller than asked,
-       * against the top edge. The grant is left on: the drag's moves restate
-       * the asked size, and this is the window that is given `surplus` more
-       * whatever is asked. The caller takes it off, or not.
-       */
       function asleepAtTheTop(surplus: number): ReturnType<typeof createOverlay> {
         DISPLAY.scaleFactor = 1.25;
         const overlay = createOverlay(storeAt({ x: 600, y: 300 }), MEDIUM, BOXES, NO_GAP);
@@ -3259,17 +3204,12 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
         overlay.dragMove(0, -5000);
         overlay.dragEnd();
         const b = rest(overlay.win.getBounds());
-        expect(b.height, `+${surplus}`).toBe(sleeping.height + surplus);
+        expect(b.height, `+${surplus}`).toBe(medium.height + surplus);
         expect(rendered(b, MEDIUM, 'sleep').y, `+${surplus}`).toBeGreaterThanOrEqual(area.y);
         return overlay;
       }
 
       it('a taskbar arriving at the top puts his drawn head on the new edge, whatever the window was granted', () => {
-        // 0 is the window as asked; 2 the measured grant; 23 the last surplus
-        // at which he is still clipped; from 24 the window is taller than he
-        // is drawn and the rest of it really is air above him.
-        // Both outcomes of the correcting move, which restates the asked
-        // size: the window keeps its surplus, or takes the size asked.
         for (const keeps of [true, false]) {
           for (const surplus of [0, 1, 2, 10, 23, 24, 30, 45]) {
             const label = `+${surplus}, ${keeps ? 'kept' : 'given up'}`;
@@ -3280,29 +3220,17 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
             DISPLAY.workArea = lowered;
             host.calls.length = 0;
             metricsChanged();
-            expect(host.calls, label).toEqual(['move']);
+            // A surplus kept that is as deep as the taskbar already has his
+            // head below it: he is inside, and nothing moves.
+            const below = surplus >= lowered.y - area.y;
+            expect(host.calls, label).toEqual(below ? [] : ['move']);
             const b = rest(overlay.win.getBounds());
-            expect(b.height, label).toBe(sleeping.height + (keeps ? surplus : 0));
+            const kept = keeps || below;
+            expect(b.height, label).toBe(medium.height + (kept ? surplus : 0));
             const head = rendered(b, MEDIUM, 'sleep').y;
-            // On the edge: not above it, and less than the one whole DIP the
-            // measure is rounded by below it — while the window is no taller
-            // than he is drawn. In one that stays taller than that (from 24)
-            // the rows above him are air, and he is placed as if they could
-            // be dog (the window may be the asked size after the move): below
-            // the edge by that air, never above it.
-            const air = keeps ? Math.max(0, surplus - 23) : 0;
+            const air = kept ? surplus : 0;
             expect(head, label).toBeGreaterThanOrEqual(lowered.y);
             expect(head, label).toBeLessThan(lowered.y + 1 + air);
-            // Pinned, not only bounded (2026-11-17, review: the band above is
-            // up to 22 DIP wide for a large surplus kept). The window's top
-            // is on the edge under every surplus and both outcomes, and the
-            // head is where the renderer draws it in a window of that height
-            // standing there.
-            expect(b.y, label).toBe(lowered.y);
-            expect(head, label).toBe(
-              rendered({ ...b, y: lowered.y, height: sleeping.height + (keeps ? surplus : 0) }, MEDIUM, 'sleep').y
-            );
-            if (air > 0) expect(head - lowered.y, label).toBeGreaterThan(air - 1);
             expect(coveredByWorkAreas(rendered(b, MEDIUM, 'sleep'), [lowered]), label).toBe(true);
             // A fixed point: asked again by anything, he is where he should be.
             host.calls.length = 0;
@@ -3326,7 +3254,7 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
           for (let dx = 1; dx <= moves; dx++) overlay.dragMove(dx + CLICK_SLOP_PX, 0);
           overlay.dragMove(moves + CLICK_SLOP_PX, -5000);
           overlay.dragEnd();
-          expect(rest(overlay.win.getBounds()).height, `${moves} moves`).toBeGreaterThan(sleeping.height + moves);
+          expect(rest(overlay.win.getBounds()).height, `${moves} moves`).toBeGreaterThan(medium.height + moves);
 
           DISPLAY.workArea = lowered;
           metricsChanged();
@@ -3340,23 +3268,15 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
         }
       });
 
-      it('a zzz over him there brings the rows it uncovers on screen, in the window it is given', () => {
-        // The zzz adds the reserve, so the box is no longer clipped and the
-        // rows that were are drawn: they have to come down onto the screen
-        // (the one bubble that moves him). Asked for with his head on the
-        // edge; the window is then granted 2 DIP taller and he stands on its
-        // floor, so head and feet are both 2 DIP lower — the known sink, which
-        // the rule does not hide. What it must not be is above the edge.
+      it('a zzz over him there makes no window call, in the window it was given', () => {
         const overlay = asleepAtTheTop(2);
-        host.grant = (asked) => ({ ...asked, height: asked.height + 2 });
         host.calls.length = 0;
-        overlay.applyBubble(3);
+        bark(overlay, 3);
         host.grant = null;
-        expect(host.calls).toEqual(['setBounds']);
+        expect(host.calls).toEqual([]);
         const dreaming = rest(overlay.win.getBounds());
         const head = rendered(dreaming, MEDIUM, 'sleep').y;
         expect(head).toBeGreaterThanOrEqual(area.y);
-        expect(head).toBeLessThan(area.y + 1 + 2);
         expect(coveredByWorkAreas(rendered(dreaming, MEDIUM, 'sleep'), [area])).toBe(true);
       });
     });
@@ -3374,7 +3294,6 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       for (const keeps of [true, false]) {
         const label = keeps ? 'the window keeps its surplus' : 'the window takes the asked size';
         const overlay = createOverlay(storeAt({ x: leftOf(medium), y: 400 }), MEDIUM, BOXES, NO_GAP);
-        overlay.applyBox('sleep');
         let call = 0;
         host.grant = (asked) => {
           call++;
@@ -3382,7 +3301,7 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
           return keeps ? { ...asked, width: asked.width + 2 } : asked;
         };
         host.calls.length = 0;
-        overlay.applyBox('stand');
+        resizeHere(overlay);
         host.grant = null;
         expect(host.calls, label).toEqual(['setBounds', 'move']);
         expect(rest(host.moves.at(-1) as Rect), label).toMatchObject({ x: leftOf(medium), width: medium.width });
@@ -3397,8 +3316,8 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       host.cursor = { x: 640, y: bottom - 20 };
       host.grant = (asked) => ({ ...asked, height: asked.height + 2 });
       host.sent.length = 0;
-      // A box change: a bark that fits the side hold is no resize any more.
-      overlay.applyBox('lie');
+      // A Size pick: a bark or a box change is no resize any more.
+      resizeHere(overlay);
       expect(host.calls).toContain('move');
       // Window coordinates: the reading is for the window, not his resting rect.
       const b = overlay.win.getBounds();
@@ -3823,10 +3742,10 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       overlay.applyBox('stand');
       expect(rest(overlay.win.getBounds())).toEqual(start);
 
-      overlay.applyBubble(30);
+      bark(overlay, 30);
       const barking = rest(overlay.win.getBounds());
       expect(barking.x + (barking.width - small.width) / 2).toBe(start.x);
-      overlay.applyBubble(0);
+      bark(overlay, 0);
       expect(rest(overlay.win.getBounds())).toEqual(start);
 
       host.calls.length = 0;
@@ -4444,51 +4363,44 @@ describe.each(['win32', 'darwin'] as const)('a size change on %s waits for a bla
 
   /* -------------------------------------------- box changes and bubbles, meanwhile */
 
-  it('a box change and a bubble in the wait resize at once at the old scale, and the flush starts from them', () => {
+  it('a box change in the wait makes no window call at the old scale, and the flush starts from it', () => {
     const overlay = shown();
     const standing = { ...overlay.win.getBounds() };
     overlay.applySize(LARGE);
     host.sent.length = 0;
 
-    overlay.applyBubble(30);
     overlay.applyBox('sleep');
-    // Immediately, and never through the blank: they are not menu picks. The
-    // bubble fits the side hold, so it is no resize; the box change is one.
-    expect(resizes()).toBe(1);
+    // Immediately, and never through the blank: it is not a menu pick. And
+    // no window call at all: every box is drawn in the one frame.
+    expect(host.calls).toEqual([]);
     expect(sizeSends()).toEqual([]);
     expect(modeSends()).toEqual([expect.objectContaining({ scale: SMALL, box: 'sleep' })]);
     expect(overlay.currentMode()).toMatchObject({ scale: SMALL, box: 'sleep' });
-    const during = { ...overlay.win.getBounds() };
-    expect(sizeOf(during)).not.toEqual(sizeOf(standing));
-    // Still waiting: neither of them ended the wait.
+    expect(overlay.win.getBounds()).toEqual(standing);
+    // Still waiting: it did not end the wait.
     expect(vi.getTimerCount()).toBe(idleTimers + 1);
 
     host.sent.length = 0;
     ack(1);
     const after = { ...overlay.win.getBounds() };
-    expect(resizes()).toBe(2);
-    // `from` is the window as they left it, not as it was at the pick.
+    expect(resizes()).toBe(1);
     expect(sizeSends()).toEqual([
-      { phase: 'resized', id: 1, scale: LARGE, from: sizeOf(during), to: sizeOf(after) }
+      { phase: 'resized', id: 1, scale: LARGE, from: sizeOf(standing), to: sizeOf(after) }
     ]);
     expect(modeSends()).toEqual([expect.objectContaining({ scale: LARGE, box: 'sleep' })]);
 
-    // And it is the window the same three calls give with no wait at all.
+    // And it is the window the same calls give with no wait at all.
     const direct = rig('linux');
-    direct.overlay.applyBubble(30);
     direct.overlay.applyBox('sleep');
     direct.overlay.applySize(LARGE);
     expect(after).toEqual(direct.overlay.win.getBounds());
   });
 
-  it('a box change and a bubble outside a wait are synchronous and ask for no blank', () => {
+  it('a box change outside a wait is synchronous, makes no window call and asks for no blank', () => {
     const overlay = shown();
     overlay.applyBox('sleep');
     overlay.applyBox('stand');
-    overlay.applyBubble(30);
-    overlay.applyBubble(0);
-    // The bark fits the side hold: only the two box changes resize.
-    expect(resizes()).toBe(2);
+    expect(host.calls).toEqual([]);
     expect(sizeSends()).toEqual([]);
     expect(vi.getTimerCount()).toBe(idleTimers);
   });
@@ -4930,141 +4842,37 @@ describe.each(['win32', 'darwin'] as const)('a size change on %s waits for a bla
    */
 
   /*
-   * Since the side hold (owner, 2026-11-20) a bark that fits it is no resize
-   * at all, so it has nothing to follow; one wider than the hold — 45 columns
-   * at the Small home spot — still widens the window, and is followed.
+   * Since the fixed frame a box change and a bubble are no resize at all, so in
+   * the frames before he is drawn again they have nothing to follow: the
+   * renderer's wait is for the viewport the flush named, and it still is.
    */
-  it('a bark in the frames after the resize: nothing if it fits the hold, resized again if it is wider', () => {
+  it.each([
+    ['before he is reported shown', false],
+    ['after he is reported shown', true]
+  ] as const)('a box change or a bubble %s sends nothing but its mode:set', (_label, shownFirst) => {
     const overlay = shown(WAITS, fakeStore(), LARGE);
     const large = sizeOf(overlay.win.getBounds());
     overlay.applySize(SMALL);
     ack(1);
     const small = sizeOf(overlay.win.getBounds());
-    const first = { phase: 'resized', id: 1, scale: SMALL, from: large, to: small };
-    expect(sizeSends().at(-1)).toEqual(first);
+    expect(sizeSends().at(-1)).toEqual({ phase: 'resized', id: 1, scale: SMALL, from: large, to: small });
+    if (shownFirst) reportShown(overlay, 1);
     const sentBefore = host.sent.length;
+    const callsBefore = host.calls.length;
 
-    // No paint has matched yet — no `shown` report — and he barks.
-    overlay.applyBubble(30);
-    expect(host.sent.slice(sentBefore)).toEqual([]);
-    expect(resizes()).toBe(1);
-    expect(sizeOf(overlay.win.getBounds())).toEqual(small);
-    expect(blankAtTheWindowsSize(overlay)).toBe(false);
-    overlay.applyBubble(0);
-    expect(host.sent.slice(sentBefore)).toEqual([]);
-
-    // Wider than the hold: one more message, after the window was resized; a
-    // bubble still sends no `mode:set`.
-    overlay.applyBubble(45);
-    const barking = sizeOf(overlay.win.getBounds());
-    expect(barking.width).toBeGreaterThan(small.width);
-    expect(barking.height).toBe(small.height);
-    expect(
-      host.sent.slice(sentBefore).map((entry) => [entry.channel, entry.setBoundsBefore])
-    ).toEqual([
-      [CH.hoverCursor, 1],
-      [CH.sizeChange, 2],
-      [CH.windowBounds, 2]
+    overlay.applyBox('sleep');
+    overlay.send(CH.scene, { type: 'bubble', kind: 'sleep', text: '…zzz' });
+    overlay.applyBox('stand');
+    expect(host.calls.slice(callsBefore)).toEqual([]);
+    expect(host.sent.slice(sentBefore).map((entry) => entry.channel)).toEqual([
+      CH.modeSet,
+      CH.scene,
+      CH.modeSet
     ]);
-    expect(sizeSends().at(-1)).toEqual({ ...first, to: barking });
+    expect(sizeOf(overlay.win.getBounds())).toEqual(small);
     expect(blankAtTheWindowsSize(overlay)).toBe(false);
     expect(vi.getTimerCount()).toBe(idleTimers);
   });
-
-  it('a bubble that clears in the frames after the resize: nothing, the window keeps its size', () => {
-    const overlay = shown();
-    overlay.applyBubble(30);
-    overlay.applySize(LARGE);
-    ack(1);
-    const large = sizeOf(overlay.win.getBounds());
-    expect(large).toEqual(heldSize(boxMetrics(LARGE, BOXES.stand, true, 0)));
-    const sends = sizeSends().length;
-
-    overlay.applyBubble(0);
-    expect(sizeSends()).toHaveLength(sends);
-    expect(sizeOf(overlay.win.getBounds())).toEqual(large);
-    expect(blankAtTheWindowsSize(overlay)).toBe(false);
-  });
-
-  it('a box change in those frames: resized again first, then its mode:set', () => {
-    const overlay = shown();
-    const small = sizeOf(overlay.win.getBounds());
-    overlay.applySize(LARGE);
-    ack(1);
-    const sentBefore = host.sent.length;
-
-    overlay.applyBox('sleep');
-    const asleep = sizeOf(overlay.win.getBounds());
-    // The order of the flush: the sizes, then the message that carries the
-    // scale and the box.
-    expect(host.sent.slice(sentBefore).map((entry) => entry.channel)).toEqual([
-      CH.hoverCursor,
-      CH.sizeChange,
-      CH.windowBounds,
-      CH.modeSet
-    ]);
-    expect(sizeSends().at(-1)).toEqual({
-      phase: 'resized',
-      id: 1,
-      scale: LARGE,
-      from: small,
-      to: asleep
-    });
-    expect(modeSends().at(-1)).toMatchObject({ scale: LARGE, box: 'sleep' });
-    expect(blankAtTheWindowsSize(overlay)).toBe(false);
-  });
-
-  it('every resize before he is drawn is followed, each with the size it left', () => {
-    const overlay = shown();
-    const small = sizeOf(overlay.win.getBounds());
-    overlay.applySize(LARGE);
-    ack(1);
-    const seen: unknown[] = [];
-    // A bark that fits the side hold is no resize; the `…zzz` over a sleeping
-    // dog is (it adds the reserve), and so are the box changes.
-    for (const step of [
-      (): void => overlay.applyBox('sleep'),
-      (): void => overlay.applyBubble(3),
-      (): void => overlay.applyBox('stand')
-    ]) {
-      step();
-      seen.push(sizeSends().at(-1));
-      expect(seen.at(-1)).toEqual({
-        phase: 'resized',
-        id: 1,
-        scale: LARGE,
-        // Always the size from before the size change: the one viewport that
-        // must never match.
-        from: small,
-        to: sizeOf(overlay.win.getBounds())
-      });
-      expect(blankAtTheWindowsSize(overlay)).toBe(false);
-    }
-    // One blank, the flush's `resized`, and one follow-up per resize.
-    expect(sizeSends()).toHaveLength(2 + 3);
-    expect(new Set(seen.map((message) => JSON.stringify(message))).size).toBe(3);
-  });
-
-  it.each([
-    ['matched', true],
-    ['at its time limit', false]
-  ] as const)(
-    'once he is reported shown (%s), a bubble or a box change sends nothing more',
-    (_label, matched) => {
-      const overlay = shown();
-      overlay.applySize(LARGE);
-      ack(1);
-      reportShown(overlay, 1, matched);
-      const sends = sizeSends().length;
-      overlay.applyBubble(30);
-      overlay.applyBox('sleep');
-      overlay.applyBubble(0);
-      // The flush, the box change, and the bubble's clearing over the
-      // sleeping box (its reserve goes); the bark itself fits the side hold.
-      expect(resizes()).toBe(3);
-      expect(sizeSends()).toHaveLength(sends);
-    }
-  );
 
   it('a shown report for another change does not end it', () => {
     const overlay = shown();
@@ -5076,48 +4884,38 @@ describe.each(['win32', 'darwin'] as const)('a size change on %s waits for a bla
     // one for a change that does not exist.
     reportShown(overlay, 1);
     reportShown(overlay, 3);
-    overlay.applyBubble(30);
+    // Hidden, a pick resizes at once: change 2 is still settling, so it is followed.
+    overlay.setVisible(false);
+    overlay.applySize(LARGE);
     expect(sizeSends().at(-1)).toMatchObject({
       phase: 'resized',
       id: 2,
-      scale: MEDIUM,
+      scale: LARGE,
       to: sizeOf(overlay.win.getBounds())
     });
 
     reportShown(overlay, 2);
     const sends = sizeSends().length;
-    overlay.applyBubble(0);
+    overlay.applySize(SMALL);
     expect(sizeSends()).toHaveLength(sends);
   });
 
-  it('a new pick ends it: resizes in its wait send nothing, and its own resize starts afresh', () => {
+  it('a new pick ends it: a box change in its wait sends nothing, and its own resize starts afresh', () => {
     const overlay = shown();
     overlay.applySize(LARGE);
     ack(1);
+    const large = sizeOf(overlay.win.getBounds());
     overlay.applySize(MEDIUM);
     expect(sizeSends().at(-1)).toEqual({ phase: 'blank', id: 2 });
     const sends = sizeSends().length;
 
-    // In the wait he is resized at the old scale, and the renderer has no
-    // target to keep current: it dropped change 1 for the new `blank`.
-    overlay.applyBubble(30);
     overlay.applyBox('sleep');
     expect(sizeSends()).toHaveLength(sends);
-    const during = sizeOf(overlay.win.getBounds());
 
     ack(2);
     expect(sizeSends().slice(sends)).toEqual([
-      { phase: 'resized', id: 2, scale: MEDIUM, from: during, to: sizeOf(overlay.win.getBounds()) }
+      { phase: 'resized', id: 2, scale: MEDIUM, from: large, to: sizeOf(overlay.win.getBounds()) }
     ]);
-    // And change 2 is followed in its turn.
-    overlay.applyBubble(0);
-    expect(sizeSends().at(-1)).toEqual({
-      phase: 'resized',
-      id: 2,
-      scale: MEDIUM,
-      from: during,
-      to: sizeOf(overlay.win.getBounds())
-    });
   });
 
   it.each(['a page load', 'a dead renderer'] as const)(
@@ -5134,16 +4932,19 @@ describe.each(['win32', 'darwin'] as const)('a size change on %s waits for a bla
         ack(1);
         happen();
         let sends = sizeSends().length;
-        // The page that loads next boots drawn, at the size the window has.
-        overlay.applyBubble(30);
+        // The page that loads next boots drawn, at the size the window has:
+        // a hidden pick, which resizes at once, has nothing to follow.
+        overlay.setVisible(false);
+        overlay.applySize(SMALL);
         expect(sizeSends()).toHaveLength(sends);
+        overlay.setVisible(true);
 
         overlay.applySize(MEDIUM);
         happen();
         expect(sizeSends().at(-1)).toMatchObject({ phase: 'resized', id: 2, scale: MEDIUM });
         sends = sizeSends().length;
-        overlay.applyBubble(0);
-        overlay.applyBox('sleep');
+        overlay.setVisible(false);
+        overlay.applySize(LARGE);
         expect(sizeSends()).toHaveLength(sends);
       } finally {
         warned.mockRestore();
@@ -5158,7 +4959,8 @@ describe.each(['win32', 'darwin'] as const)('a size change on %s waits for a bla
     for (const handler of host.closedHandlers) handler();
     const sends = sizeSends().length;
     // The fake window still answers; the real one is gone by now.
-    overlay.applyBubble(30);
+    overlay.setVisible(false);
+    overlay.applySize(SMALL);
     expect(sizeSends()).toHaveLength(sends);
   });
 
@@ -5188,31 +4990,36 @@ describe.each(['win32', 'darwin'] as const)('a size change on %s waits for a bla
     expect(blankAtTheWindowsSize(overlay)).toBe(false);
   });
 
-  it('a box change whose save fails is still followed up, and does not throw', () => {
-    // 2026-11 audit, W-1: the save is caught inside `resize`, so the box
-    // change finishes and its `mode:set` still goes out.
-    const store = storeAt();
+  it('a box change whose save fails does not throw, and still sends its mode:set', () => {
+    // 2026-11 audit, W-1: a box change that moves him saves, and a save that
+    // fails is caught, so its `mode:set` still goes out. Asleep flush with
+    // the top of the screen, he is moved down when he wakes into the taller box.
+    const store = fakeStore();
     const overlay = shown(WAITS, store);
-    overlay.applySize(LARGE);
-    ack(1);
+    overlay.applyBox('sleep');
+    const top = DISPLAY.workArea.y;
+    const b = overlay.win.getBounds();
+    const sleepTop = drawnInkInset({
+      metrics: { ...frameMetrics(SMALL, BOXES.stand), shift: overlay.currentMode().shift },
+      scale: SMALL,
+      box: BOXES.sleep,
+      standBox: BOXES.stand,
+      dpr: 1
+    }).top;
+    overlay.win.setBounds({ ...b, y: top - sleepTop });
     host.sent.length = 0;
     (store as { set: unknown }).set = () => {
       throw new Error('EACCES');
     };
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
-      expect(() => overlay.applyBox('sleep')).not.toThrow();
+      expect(() => overlay.applyBox('stand')).not.toThrow();
       expect(warned).toHaveBeenCalledTimes(1);
     } finally {
       warned.mockRestore();
     }
-    expect(modeSends()).toEqual([expect.objectContaining({ box: 'sleep', scale: LARGE })]);
-    expect(sizeSends().at(-1)).toMatchObject({
-      phase: 'resized',
-      id: 1,
-      scale: LARGE,
-      to: sizeOf(overlay.win.getBounds())
-    });
+    expect(overlay.win.getBounds().y).toBeGreaterThan(top - sleepTop);
+    expect(modeSends()).toEqual([expect.objectContaining({ box: 'stand', scale: SMALL })]);
   });
 
   it('reads the size it follows up with from the window, not from what was asked', () => {
@@ -5220,7 +5027,8 @@ describe.each(['win32', 'darwin'] as const)('a size change on %s waits for a bla
     overlay.applySize(LARGE);
     ack(1);
     host.grant = (asked) => ({ ...asked, width: asked.width + 0.8 });
-    overlay.applyBox('lie');
+    overlay.setVisible(false);
+    overlay.applySize(MEDIUM);
     const asked = host.bounds.at(-1) as Rect;
     expect(sizeSends().at(-1)).toMatchObject({
       phase: 'resized',
@@ -5238,39 +5046,39 @@ describe.each(['win32', 'darwin'] as const)('a size change on %s waits for a bla
       setLogSink((line) => {
         if (line.includes('size change')) lines.push(line.trim().replace(/^\S+ \S+ /, ''));
       });
-      overlay.applyBubble(30);
+      overlay.applyBox('sleep');
       expect(lines).toEqual([]);
-      overlay.applyBubble(0);
+      overlay.applyBox('stand');
       overlay.applySize(LARGE);
       ack(1);
       lines.length = 0;
-      // A bark that fits the side hold is no resize, so no follow-up either.
-      overlay.applyBubble(30);
-      expect(lines).toEqual([]);
+      // A box change is no resize, so no follow-up either.
       overlay.applyBox('lie');
+      expect(lines).toEqual([]);
+      overlay.setVisible(false);
+      overlay.applySize(LARGE);
       reportShown(overlay, 1);
-      overlay.applyBox('stand');
+      overlay.applySize(MEDIUM);
     } finally {
       logged.mockRestore();
     }
     expect(lines).toEqual([
-      'size change 1: resized again meanwhile (-> 696x274)',
-      'size change 1: shown, matched at 696x274'
+      'size change 1: resized again meanwhile (-> 504x274)',
+      'size change 1: shown, matched at 504x274'
     ]);
   });
 
   /* ----------------------------------------------------------------- Linux */
 
   it.each(['linux'] as const)(
-    '%s: a bubble or a box change after a size change sends no size:change either',
+    '%s: a box change after a size change sends no size:change either',
     (platform) => {
       const overlay = shown(platform);
       overlay.applySize(LARGE);
-      overlay.applyBubble(30);
       overlay.applyBox('sleep');
-      overlay.applyBubble(0);
-      // The size, the box, and the clearing over the sleeping box; not the bark.
-      expect(resizes()).toBe(3);
+      overlay.applyBox('stand');
+      // The size only: a box change makes no window call.
+      expect(resizes()).toBe(1);
       expect(sizeSends()).toEqual([]);
       expect(vi.getTimerCount()).toBe(idleTimers);
     }
@@ -5509,7 +5317,7 @@ describe.each(['win32', 'darwin'] as const)('a size change on %s waits for a bla
     // And the relaunch at that size starts exactly there, with nothing to correct.
     createOverlay(store, LARGE, BOXES, { platform: WAITS });
     const relaunched = host.built.at(-1) as Record<string, unknown>;
-    expect({ x: Number(relaunched['x']) + HOLD, y: relaunched['y'] }).toEqual(saved);
+    expect({ x: Number(relaunched['x']) + HOLD + (latest?.currentMode().shift ?? 0), y: relaunched['y'] }).toEqual(saved);
   });
 });
 
@@ -5800,8 +5608,9 @@ describe('a size round trip at the top edge (RECHECK d)', () => {
         const top = (b: Rect, scale: number): number =>
           b.y +
           (drawnInkInset({
-            // The lie boxes hold the bubble reserve since the side hold.
-            metrics: boxMetrics(scale, INKED[box], box !== 'sleep', 0),
+            // Every box is drawn in the standing box's resting window, at the
+            // bottom and centred (the fixed frame).
+            metrics: boxMetrics(scale, INKED.stand, true, 0),
             scale,
             box: INKED[box],
             standBox: INKED.stand,
@@ -5854,14 +5663,15 @@ describe('a size round trip at a side (owner, 2026-11-20)', () => {
   const key = `${DISPLAY.id}:${DISPLAY.bounds.width}x${DISPLAY.bounds.height}`;
   const sizes = ['small', 'medium', 'large'] as const;
   type Box = keyof typeof BOXES;
-  /** His drawn ink's left and right edge in window `b`, showing `box` with no bubble. */
+  /** His drawn ink's left and right edge in resting window `b`, showing `box`. */
   const sides = (
     b: Rect,
     scale: number,
     box: Box,
     dpr: number = DISPLAY.scaleFactor
   ): { left: number; right: number } => {
-    const m = boxMetrics(scale, BOXES[box], box !== 'sleep', 0);
+    // Every box is drawn in the standing box's resting window (the fixed frame).
+    const m = boxMetrics(scale, BOXES.stand, true, 0);
     const inset = drawnInkInset({ metrics: m, scale, box: BOXES[box], standBox: BOXES.stand, dpr });
     return { left: b.x + inset.left, right: b.x + b.width - inset.right };
   };
@@ -6080,10 +5890,10 @@ describe('a size round trip at a side (owner, 2026-11-20)', () => {
       expect(rest(overlay.win.getBounds()).x, side).toBe(start.x);
       overlay.applyBox('stand');
       expect(rest(overlay.win.getBounds()), side).toEqual(start);
-      overlay.applyBubble(30);
+      bark(overlay, 30);
       const barking = rest(overlay.win.getBounds());
       expect(barking.x + (barking.width - start.width) / 2, side).toBe(start.x);
-      overlay.applyBubble(0);
+      bark(overlay, 0);
       expect(rest(overlay.win.getBounds()), side).toEqual(start);
     }
   });
@@ -6166,10 +5976,11 @@ describe('a size round trip at a side (owner, 2026-11-20)', () => {
  * Owner, 2026-11-20 (Mac and Windows QA 5.9i, glitches A, B, D and E): a
  * resize commits the window frame and its content separately, so every bark
  * that resized the window showed a frame or two of the dog off his place or
- * the bubble clipped. The window now holds `HOLD` (216) logical px a side at
- * every scale, and a bark that fits makes no window call at all.
+ * the bubble clipped. The side hold (216 px a side) removed it for most barks;
+ * the fixed frame (`HOLD`, `FRAME_SIDE_PX`, placed on screen) removes it for
+ * every bubble, box and `…zzz`: nothing but a size change resizes the window.
  */
-describe('the side hold: a bark does not resize the window', () => {
+describe('the fixed frame: a bark, a box or …zzz does not resize the window', () => {
   const key = `${DISPLAY.id}:${DISPLAY.bounds.width}x${DISPLAY.bounds.height}`;
   const savedAt = (store: WalderStore): { x: number; y: number } | undefined =>
     (store.get('positions') as Record<string, { x: number; y: number }>)[key];
@@ -6218,9 +6029,9 @@ describe('the side hold: a bark does not resize the window', () => {
           host.calls.length = 0;
           host.sent.length = 0;
           for (const [text, columns] of barks) {
-            overlay.applyBubble(columns);
+            bark(overlay, columns);
             expect(overlay.win.getBounds(), `${label}: ${text}`).toEqual(before);
-            overlay.applyBubble(0);
+            bark(overlay, 0);
             expect(overlay.win.getBounds(), `${label}: ${text}`).toEqual(before);
           }
           expect(host.calls, label).toEqual([]);
@@ -6239,43 +6050,39 @@ describe('the side hold: a bark does not resize the window', () => {
     DISPLAY.scaleFactor = 1.25;
     const overlay = createOverlay(at({ x: 600, y: 400 }), SCALE_BY_SIZE.small, BOXES, NO_GAP);
     host.grant = (asked) => ({ ...asked, width: asked.width + 1, height: asked.height + 2 });
-    overlay.applyBox('lie');
-    overlay.applyBox('stand');
+    overlay.applySize(SCALE_BY_SIZE.medium);
+    overlay.applySize(SCALE_BY_SIZE.small);
     const granted = { ...overlay.win.getBounds() };
     expect(granted.width).toBe(heldSize(boxMetrics(SCALE_BY_SIZE.small, BOXES.stand, true, 0)).width + 1);
     host.calls.length = 0;
-    for (const columns of [16, 0, 30, 0]) overlay.applyBubble(columns);
+    for (const columns of [16, 0, 30, 0]) bark(overlay, columns);
     expect(host.calls).toEqual([]);
     expect(overlay.win.getBounds()).toEqual(granted);
   });
 
-  it('a bark wider than the hold widens once about him; its clearing and the next keep it; a box change brings the hold back', () => {
-    // 45 columns at the Small home spot want 224 a side: the case of the
-    // first-launch hellos and the bug-report and dev notices.
+  it('the hellos and the diagnostics and dev notices, which widened the held window, make no window call either', () => {
     const store = fakeStore();
-    const overlay = createOverlay(store, SCALE_BY_SIZE.small, BOXES, NO_GAP);
-    const atHold = { ...overlay.win.getBounds() };
-    const small = boxMetrics(SCALE_BY_SIZE.small, BOXES.stand, true, 0);
-    host.calls.length = 0;
-    overlay.applyBubble(45);
-    expect(host.calls).toEqual(['setBounds']);
-    const wide = { ...overlay.win.getBounds() };
-    expect(wide.width).toBeGreaterThan(atHold.width);
-    // Symmetric about where he stands: his resting window has not moved.
-    expect(wide.x + (wide.width - small.width) / 2).toBe(rest(atHold).x);
-    expect(wide.y + wide.height).toBe(atHold.y + atHold.height);
-    overlay.applyBubble(0);
-    overlay.applyBubble(30);
-    overlay.applyBubble(0);
-    expect(host.calls).toEqual(['setBounds']);
-    expect(overlay.win.getBounds()).toEqual(wide);
+    const keys = ['bubble.introHello', 'bubble.introHelloTray', 'bubble.bugReportCopied', 'bubble.devRestart'] as const;
+    for (const size of ['small', 'medium', 'large'] as const) {
+      const overlay = createOverlay(store, SCALE_BY_SIZE[size], BOXES, NO_GAP);
+      const before = { ...overlay.win.getBounds() };
+      host.calls.length = 0;
+      for (const lang of LANGUAGES) {
+        setLanguage(lang);
+        try {
+          for (const key of keys) {
+            bark(overlay, bubbleReserveColumns(t(key), 1));
+            bark(overlay, 0);
+          }
+        } finally {
+          setLanguage('en');
+        }
+      }
+      expect(host.calls, size).toEqual([]);
+      expect(overlay.win.getBounds(), size).toEqual(before);
+    }
     // A bark saves nothing.
     expect(savedAt(store)).toBeUndefined();
-    overlay.applyBox('lie');
-    expect(overlay.win.getBounds()).toEqual(atHold);
-    overlay.applyBox('stand');
-    expect(overlay.win.getBounds()).toEqual(atHold);
-    expect(savedAt(store)).toEqual({ x: rest(atHold).x, y: atHold.y });
   });
 
   it('finds a dog saved by a build without the hold on the same pixel, and saves in that format', () => {
@@ -6324,66 +6131,60 @@ describe('the side hold: a bark does not resize the window', () => {
     }
   });
 
-  it('starts a first launch with his resting window 16 px from the corner and the window around it', () => {
+  it('starts a first launch with his resting window 16 px from the corner and the whole window on screen', () => {
     const area = DISPLAY.workArea;
-    for (const size of ['small', 'medium', 'large'] as const) {
-      const resting = boxMetrics(SCALE_BY_SIZE[size], BOXES.stand, true, 0);
-      const overlay = createOverlay(fakeStore(), SCALE_BY_SIZE[size], BOXES, NO_GAP);
-      expect(overlay.win.getBounds(), size).toEqual({
-        x: area.x + area.width - resting.width - 16 - HOLD,
-        y: area.y + area.height - resting.height - 16,
-        width: resting.width + 2 * HOLD,
-        height: resting.height
-      });
+    for (const dpr of [1, 1.25, 1.5, 2]) {
+      DISPLAY.scaleFactor = dpr;
+      for (const size of ['small', 'medium', 'large'] as const) {
+        const resting = boxMetrics(SCALE_BY_SIZE[size], BOXES.stand, true, 0);
+        const overlay = createOverlay(fakeStore(), SCALE_BY_SIZE[size], BOXES, NO_GAP);
+        const b = overlay.win.getBounds();
+        const label = `${size} dpr ${dpr}`;
+        expect(rest(b), label).toEqual({
+          x: area.x + area.width - resting.width - 16,
+          y: area.y + area.height - resting.height - 16,
+          width: resting.width,
+          height: resting.height
+        });
+        // 0 px past any edge of the work area: the frame stops at its right side.
+        expect(b, label).toEqual({
+          x: area.x + area.width - resting.width - 2 * HOLD,
+          y: area.y + area.height - resting.height - 16,
+          width: resting.width + 2 * HOLD,
+          height: resting.height
+        });
+        expect(host.built.at(-1), label).toMatchObject(b);
+      }
     }
   });
 
-  it('a bark over lie or lie_down changes no height; the sleeping window stays the curled-up dog', () => {
+  it('every box and …zzz keep the one frame: no window call, no move', () => {
     const boxes = { ...BOXES, lie_down: BOXES.lie };
     for (const size of ['small', 'medium', 'large'] as const) {
       const scale = SCALE_BY_SIZE[size];
       const overlay = createOverlay(at({ x: 600, y: 400 }), scale, boxes, NO_GAP);
       const standing = { ...overlay.win.getBounds() };
-      for (const lying of ['lie', 'lie_down'] as const) {
-        overlay.applyBox(lying);
-        const before = { ...overlay.win.getBounds() };
-        // The lie boxes have the standing dimensions, so the standing window.
-        expect(before, `${size} ${lying}`).toEqual(standing);
-        host.calls.length = 0;
-        overlay.applyBubble(bubbleReserveColumns(t('bubble.hookDone', { tool: 'Codex' }), 1));
-        overlay.applyBubble(0);
-        expect(host.calls, `${size} ${lying}`).toEqual([]);
-        expect(overlay.win.getBounds(), `${size} ${lying}`).toEqual(before);
+      host.calls.length = 0;
+      for (const box of ['lie', 'lie_down', 'sleep', 'stand'] as const) {
+        overlay.applyBox(box);
+        bark(overlay, bubbleReserveColumns(t('bubble.hookDone', { tool: 'Codex' }), 1));
+        bark(overlay, 0);
+        expect(overlay.win.getBounds(), `${size} ${box}`).toEqual(standing);
       }
       overlay.applyBox('sleep');
-      const asleep = { ...overlay.win.getBounds() };
-      const sleeping = boxMetrics(scale, BOXES.sleep, false, 0);
-      expect(asleep.height, size).toBe(sleeping.height);
-      expect(asleep.width, size).toBe(sleeping.width + 2 * HOLD);
-      // A box change keeps the window's left edge, and with it his resting one.
-      expect(asleep.x, size).toBe(standing.x);
-      // The …zzz still adds the reserve: the height only, his x and floor kept.
-      host.calls.length = 0;
-      overlay.applyBubble(3);
-      const dreaming = overlay.win.getBounds();
-      expect(host.calls, size).toEqual(['setBounds']);
-      expect(dreaming.height, size).toBe(boxMetrics(scale, BOXES.sleep, true, 0).height);
-      expect({ x: dreaming.x, width: dreaming.width, floor: dreaming.y + dreaming.height }, size).toEqual({
-        x: asleep.x,
-        width: asleep.width,
-        floor: asleep.y + asleep.height
-      });
-      overlay.applyBubble(0);
-      expect(overlay.win.getBounds(), size).toEqual(asleep);
+      bark(overlay, 3);
+      bark(overlay, 0);
       overlay.applyBox('stand');
+      expect(host.calls, size).toEqual([]);
       expect(overlay.win.getBounds(), size).toEqual(standing);
     }
   });
 
-  it('measures him on his own display, not the one to the right the window reaches onto', () => {
+  it('keeps the window off the display to the right of his, flush and at home', () => {
     // Flush right at Medium on his 100 % display, a 125 % display beside it:
     // measured at 125 % his drawn ink would be wider and the clamp would pull
-    // him in. The same rect as with the one display is the proof.
+    // him in. The same rect as with the one display is the proof, and the
+    // frame reaches no further over the seam than his box does.
     const alone = createOverlay(at({ x: 5000, y: 400 }), SCALE_BY_SIZE.medium, BOXES, NO_GAP);
     const flush = { ...alone.win.getBounds() };
     const next = {
@@ -6393,33 +6194,19 @@ describe('the side hold: a bark does not resize the window', () => {
       scaleFactor: 1.25
     };
     host.displays = [DISPLAY, next];
-    const beside = createOverlay(at({ x: flush.x + HOLD, y: 400 }), SCALE_BY_SIZE.medium, BOXES, NO_GAP);
-    expect(beside.win.getBounds().x + beside.win.getBounds().width).toBeGreaterThan(next.bounds.x);
+    const beside = createOverlay(at({ x: rest(flush).x, y: 400 }), SCALE_BY_SIZE.medium, BOXES, NO_GAP);
     expect(beside.win.getBounds()).toEqual(flush);
-    beside.applyBubble(30);
-    beside.applyBubble(0);
+    expect(flush.x + flush.width - next.bounds.x).toBeLessThanOrEqual(inkInset(boxMetrics(SCALE_BY_SIZE.medium, BOXES.stand, true, 0)).right);
     beside.applySize(SCALE_BY_SIZE.small);
     beside.applySize(SCALE_BY_SIZE.medium);
     expect(beside.win.getBounds()).toEqual(flush);
-  });
 
-  it('is still judged on his own display at home, with another display to the right that the window reaches onto', () => {
-    const next = {
-      id: 2,
-      bounds: { x: 1440, y: 0, width: 1920, height: 1080 },
-      workArea: { x: 1440, y: 0, width: 1920, height: 1040 },
-      scaleFactor: 2
-    };
-    host.displays = [DISPLAY, next];
     const area = DISPLAY.workArea;
     for (const size of ['small', 'medium', 'large'] as const) {
       const overlay = createOverlay(fakeStore(), SCALE_BY_SIZE[size], BOXES, NO_GAP);
       const b = { ...overlay.win.getBounds() };
-      // The held window reaches over the seam…
-      expect(b.x + b.width, size).toBeGreaterThan(next.bounds.x);
+      expect(b.x + b.width, size).toBe(next.bounds.x);
       expect(rest(b).x + rest(b).width, size).toBe(area.x + area.width - 16);
-      // …and is still on his display: the one the fake `screen`, like
-      // Electron's, matches to the rect (what his side of the screen asks).
       const other = SCALE_BY_SIZE[size === 'large' ? 'small' : 'large'];
       overlay.applySize(other);
       overlay.applySize(SCALE_BY_SIZE[size]);
@@ -6480,8 +6267,8 @@ describe('the side hold: a bark does not resize the window', () => {
         expect(rest(b), label).toMatchObject({ x: 1440 - resting.width, y: -top });
         // The fullscreen watch asks the same display.
         expect(overlay.standingDisplay(), label).toEqual(left.bounds);
-        overlay.applyBubble(30);
-        overlay.applyBubble(0);
+        bark(overlay, 30);
+        bark(overlay, 0);
         overlay.applyBox('lie');
         overlay.applyBox('stand');
         // Flush right on his own display at every step: his right edge holds.
@@ -6551,6 +6338,8 @@ describe.each(['win32', 'darwin'] as const)('the move filter on %s', (platform) 
     send: (type: string, x: number, y?: number) => boolean;
     width: () => number;
     extra: () => number;
+    /** His column's left edge in the window: the frame's side room, plus where he stands in it. */
+    col: () => number;
   } {
     const overlay = createOverlay(fakeStore(), scale, BOXES, { platform });
     ready();
@@ -6562,7 +6351,8 @@ describe.each(['win32', 'darwin'] as const)('the move filter on %s', (platform) 
     };
     const width = (): number => overlay.win.getBounds().width;
     const extra = (): number => (width() - boxMetrics(scale, BOXES.stand, true, 0).width) / 2;
-    return { overlay, send, width, extra };
+    const col = (): number => extra() + overlay.currentMode().shift;
+    return { overlay, send, width, extra, col };
   }
 
   it('his column, give or take the margin, holds all of his hit area at every size, box and scale factor', () => {
@@ -6591,32 +6381,34 @@ describe.each(['win32', 'darwin'] as const)('the move filter on %s', (platform) 
   });
 
   it('drops moves beside him once one out of his column has passed', () => {
-    const { send, extra } = shown();
+    const { send, extra, col } = shown();
     expect(extra()).toBe(HOLD);
-    expect(send('mouseMove', HOLD + 20)).toBe(false);
+    const c = col();
+    expect(send('mouseMove', c + 20)).toBe(false);
     // The first move out passes, so the page's cached point leaves his ink.
-    expect(send('mouseMove', HOLD - 5)).toBe(false);
-    expect(send('mouseMove', HOLD - 6)).toBe(true);
+    expect(send('mouseMove', c - 5)).toBe(false);
+    expect(send('mouseMove', c - 6)).toBe(true);
     expect(send('mouseMove', 10)).toBe(true);
     // Back in his column: heard again.
-    expect(send('mouseMove', HOLD + 1)).toBe(false);
+    expect(send('mouseMove', c + 1)).toBe(false);
   });
 
   it('logs each column crossing with the x it read, for the on-screen unit check, and nothing per move', () => {
     const lines: string[] = [];
     const logged = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     try {
-      const { send, width } = shown();
+      const { send, width, col } = shown();
       setVerbose(true);
       setLogSink((line) => {
         if (line.includes('move filter')) lines.push(line.trim().replace(/^\S+ \S+ /, ''));
       });
-      const left = HOLD - FORWARD_MARGIN_PX;
-      const right = width() - HOLD + FORWARD_MARGIN_PX;
-      for (const x of [HOLD + 10, HOLD + 11, 10, 9, 8, HOLD + 12]) send('mouseMove', x);
+      const c = col();
+      const left = c - FORWARD_MARGIN_PX;
+      const right = width() - 2 * HOLD + c + FORWARD_MARGIN_PX;
+      for (const x of [c + 10, c + 11, 10, 9, 8, c + 12]) send('mouseMove', x);
       expect(lines).toEqual([
         `move filter: out of his column at x 10 (column ${left}..${right})`,
-        `move filter: into his column at x ${HOLD + 12} (column ${left}..${right})`
+        `move filter: into his column at x ${c + 12} (column ${left}..${right})`
       ]);
     } finally {
       logged.mockRestore();
@@ -6626,9 +6418,9 @@ describe.each(['win32', 'darwin'] as const)('the move filter on %s', (platform) 
   });
 
   it('passes the margin on both sides, and drops one past it', () => {
-    const { send, width } = shown();
-    const left = HOLD - FORWARD_MARGIN_PX;
-    const right = width() - HOLD + FORWARD_MARGIN_PX;
+    const { send, width, col } = shown();
+    const left = col() - FORWARD_MARGIN_PX;
+    const right = width() - 2 * HOLD + col() + FORWARD_MARGIN_PX;
     send('mouseMove', 0);
     expect(send('mouseMove', left)).toBe(false);
     expect(send('mouseMove', right)).toBe(false);
@@ -6694,26 +6486,32 @@ describe.each(['win32', 'darwin'] as const)('the move filter on %s', (platform) 
     }
   });
 
-  it('follows a bark wider than the hold: his column is the new window minus its own extra', () => {
-    const { overlay, send, extra, width } = shown(SCALE_BY_SIZE.small);
-    overlay.applyBubble(45);
-    const wide = extra();
-    expect(wide).toBeGreaterThan(HOLD);
+  it('follows where he stands in the frame: shifted at home, centred mid-screen, and a bark changes nothing', () => {
+    const { overlay, send, width, col } = shown(SCALE_BY_SIZE.small);
+    // At home the frame stops at the screen's right edge and he stands right of its centre.
+    expect(overlay.currentMode().shift).toBeGreaterThan(0);
+    const c = col();
     send('mouseMove', 0);
-    // Inside the old hold's column edge but outside the new one: dropped.
+    // The centred column's left edge, left of his: dropped.
     send('mouseMove', HOLD);
     expect(send('mouseMove', HOLD)).toBe(true);
-    expect(send('mouseMove', wide)).toBe(false);
-    expect(send('mouseMove', width() - wide - 1)).toBe(false);
+    expect(send('mouseMove', c)).toBe(false);
+    expect(send('mouseMove', width() - 2 * HOLD + c - 1)).toBe(false);
+    bark(overlay, 60);
+    send('mouseMove', 0);
+    send('mouseMove', HOLD);
+    expect(send('mouseMove', HOLD)).toBe(true);
+    expect(send('mouseMove', c)).toBe(false);
 
-    // Its clear keeps the wider window, and the column with it.
-    overlay.applyBubble(0);
-    expect(extra()).toBe(wide);
+    // Dragged to the middle of the screen, the frame is centred on him again.
+    overlay.dragStart();
+    overlay.dragMove(-600, 0);
+    overlay.dragEnd();
+    expect(overlay.currentMode().shift).toBe(0);
     send('mouseMove', 0);
-    send('mouseMove', HOLD);
-    expect(send('mouseMove', HOLD)).toBe(true);
-    expect(send('mouseMove', wide)).toBe(false);
-    expect(send('mouseMove', width() - wide - 1)).toBe(false);
+    send('mouseMove', HOLD - FORWARD_MARGIN_PX - 1);
+    expect(send('mouseMove', HOLD - FORWARD_MARGIN_PX - 1)).toBe(true);
+    expect(send('mouseMove', HOLD)).toBe(false);
   });
 });
 
@@ -6723,5 +6521,210 @@ describe('the move filter on linux', () => {
     ready();
     expect(host.mouseHandlers).toHaveLength(1);
     expect(host.forwards).toEqual([true]);
+  });
+});
+
+/**
+ * The proof that the window is one fixed frame: a scripted session, through
+ * the real behaviour coordinator, of every bubble kind in every language —
+ * the hellos, the notices, done and waiting, usage barks, the update and
+ * up-to-date notices — over every box, `…zzz`, a pet, drags into the corners,
+ * each size, a display scale factor change, a taskbar arriving, and a second
+ * display he is dragged onto and that is then unplugged. Every window call of
+ * the session is recorded, and for each (scale, display) there is exactly one
+ * size: the frame's (`frameMetrics`). A launch at home lies on the work area.
+ */
+describe.each(['linux', 'darwin'] as const)('a scripted session on %s: one window size per scale and display', (platform) => {
+  it('never gives the window another size, and the frame holds every bubble he says', async () => {
+    const { createBehaviour } = await import('../src/main/behaviour');
+    const { expressionForBuckets } = await import('../src/core/usage');
+    vi.useFakeTimers();
+    const store = fakeStore();
+    const overlay = createOverlay(store, SCALE_BY_SIZE.small, BOXES, { platform });
+    ready();
+    const area = DISPLAY.workArea;
+    const launched = overlay.win.getBounds();
+    // Launch at home: 0 px past any edge of the work area.
+    expect(launched.x).toBeGreaterThanOrEqual(area.x);
+    expect(launched.y).toBeGreaterThanOrEqual(area.y);
+    expect(launched.x + launched.width).toBeLessThanOrEqual(area.x + area.width);
+    expect(launched.y + launched.height).toBeLessThanOrEqual(area.y + area.height);
+
+    /** Every rect the window was asked for, with the scale it was asked at. */
+    const asked: { scale: number; rect: Rect }[] = [{ scale: SCALE_BY_SIZE.small, rect: launched }];
+    let seenBounds = 0;
+    let seenMoves = 0;
+    const collect = (): void => {
+      const scale = overlay.currentMode().scale;
+      for (const rect of host.bounds.slice(seenBounds)) asked.push({ scale, rect });
+      for (const rect of host.moves.slice(seenMoves)) asked.push({ scale, rect });
+      seenBounds = host.bounds.length;
+      seenMoves = host.moves.length;
+    };
+    /** Every bubble he said, with the scale and the window it was said in. */
+    const said: { text: string; scale: number; window: Rect }[] = [];
+    const recording = {
+      ...overlay,
+      send: (channel: string, payload: unknown): void => {
+        const p = payload as { type?: string; text?: string };
+        if (channel === CH.scene && p.type === 'bubble' && typeof p.text === 'string') {
+          said.push({ text: p.text, scale: overlay.currentMode().scale, window: { ...overlay.win.getBounds() } });
+        }
+        overlay.send(channel, payload);
+      }
+    };
+    const behaviour = createBehaviour({ getOverlay: () => recording as typeof overlay });
+    const usage = (pct: number) => {
+      const buckets = [
+        {
+          id: 'claude.five_hour',
+          service: 'claude' as const,
+          key: 'five_hour',
+          label: '5-hour',
+          pct,
+          resetsAt: '2026-09-09T15:00:00.000Z',
+          priority: 0
+        }
+      ];
+      const report = { buckets, status: 'ok' as const, via: 'test', viaLabel: 'test' };
+      const empty = { buckets: [], status: 'unavailable' as const, via: 'none', viaLabel: 'no source' };
+      return {
+        fetchedAt: new Date().toISOString(),
+        services: { claude: report, chatgpt: empty, cursor: empty, copilot: empty, gemini: empty },
+        buckets,
+        expression: expressionForBuckets(buckets),
+        intervalMs: 180_000
+      };
+    };
+    const pickSize = (size: keyof typeof SCALE_BY_SIZE): void => {
+      overlay.applySize(SCALE_BY_SIZE[size]);
+      const handler = host.ipcHandlers.filter((entry) => entry.channel === CH.sizeReport).at(-1);
+      const blank = host.sent.filter((entry) => entry.channel === CH.sizeChange).at(-1)?.payload as
+        | { phase: string; id: number }
+        | undefined;
+      if (handler !== undefined && blank?.phase === 'blank') handler.listener({}, { phase: 'blank', id: blank.id });
+      collect();
+    };
+    const drag = (dx: number, dy: number): void => {
+      overlay.dragStart();
+      overlay.dragMove(dx / 2, dy / 2);
+      overlay.dragMove(dx, dy);
+      overlay.dragEnd();
+      collect();
+    };
+    const sayEverything = (): void => {
+      for (const lang of LANGUAGES) {
+        setLanguage(lang);
+        try {
+          behaviour.onIntro(t('bubble.introHello'));
+          behaviour.onIntro(t('bubble.introHelloTray'));
+          for (const key of [
+            'bubble.hooksMissing',
+            'bubble.hooksStale',
+            'bubble.codexHooksMissing',
+            'bubble.codexHooksStale',
+            'bubble.hooksOutdated',
+            'bubble.codexHooksOutdated',
+            'bubble.claudeLoggedOut',
+            'bubble.bugReportCopied',
+            'bubble.devRestart',
+            'bubble.introLogin'
+          ] as const) {
+            behaviour.onNotice(t(key));
+          }
+          behaviour.onUpdateAvailable('0.10.10');
+          behaviour.onUpToDate();
+          for (const source of ['claude', 'codex'] as const) {
+            behaviour.onHook({ kind: 'waiting', source });
+            vi.advanceTimersByTime(5_000);
+            behaviour.onHook({ kind: 'done', source });
+            vi.advanceTimersByTime(5_000);
+          }
+          for (const pct of [81, 91, 100]) behaviour.onUsage(usage(pct));
+          for (let i = 0; i < 40; i++) {
+            vi.advanceTimersByTime(15_000);
+            behaviour.onPet();
+          }
+        } finally {
+          setLanguage('en');
+        }
+        collect();
+      }
+    };
+    const boxesAndZzz = (): void => {
+      overlay.applyBox('sleep');
+      overlay.send(CH.scene, { type: 'bubble', kind: 'sleep', text: '…zzz' });
+      overlay.send(CH.scene, { type: 'bubble', kind: 'none' });
+      overlay.applyBox('lie');
+      overlay.applyBox('stand');
+      collect();
+    };
+
+    for (const size of ['small', 'medium', 'large', 'small'] as const) {
+      pickSize(size);
+      sayEverything();
+      boxesAndZzz();
+      drag(1, 1); // a pet: under the click slop
+      drag(-500, -300);
+      drag(-5000, -5000); // the top-left corner
+      boxesAndZzz();
+      drag(5000, 5000); // the bottom-right corner
+      overlay.resetPosition();
+      collect();
+    }
+    // A display scale factor change, a taskbar, a second display, an unplug.
+    DISPLAY.scaleFactor = 1.25;
+    for (const { event, listener } of host.screenListeners) if (event === 'display-metrics-changed') listener();
+    collect();
+    DISPLAY.workArea = { ...area, height: area.height - 48 };
+    for (const { event, listener } of host.screenListeners) if (event === 'display-metrics-changed') listener();
+    collect();
+    const second = {
+      id: 2,
+      bounds: { x: 1440, y: 0, width: 1920, height: 1080 },
+      workArea: { x: 1440, y: 0, width: 1920, height: 1040 },
+      scaleFactor: 2
+    };
+    host.displays = [DISPLAY, second];
+    for (const size of ['medium', 'large'] as const) {
+      pickSize(size);
+      drag(900, -200);
+      sayEverything();
+      boxesAndZzz();
+      expect(overlay.standingDisplay(), size).toEqual(second.bounds);
+      drag(-900, 200);
+    }
+    host.displays = [DISPLAY];
+    for (const { event, listener } of host.screenListeners) if (event === 'display-removed') listener();
+    collect();
+    behaviour.stop();
+    vi.useRealTimers();
+
+    // Exactly one size for each (scale, display): the frame's.
+    const sizes = new Map<string, Set<string>>();
+    for (const { scale, rect } of asked) {
+      const display = [...host.displays, second].find(
+        (d) =>
+          rect.x + rect.width / 2 >= d.bounds.x && rect.x + rect.width / 2 < d.bounds.x + d.bounds.width
+      );
+      const key = `scale ${scale} on display ${display?.id ?? '?'}`;
+      const set = sizes.get(key) ?? new Set<string>();
+      set.add(`${rect.width}x${rect.height}`);
+      sizes.set(key, set);
+    }
+    expect(sizes.size).toBeGreaterThanOrEqual(5);
+    for (const [key, set] of sizes) {
+      const scale = Number(key.split(' ')[1]);
+      const frame = frameMetrics(scale, BOXES.stand);
+      expect([...set], key).toEqual([`${frame.width}x${frame.height}`]);
+    }
+    // The only resizes are the Size picks that changed the scale.
+    expect(host.calls.filter((call) => call === 'setBounds').length).toBeLessThanOrEqual(6);
+    // He said every kind, and the frame he said it in holds it.
+    expect(said.length).toBeGreaterThan(100);
+    for (const { text, scale, window } of said) {
+      const extra = bubbleExtraPx(bubbleReserveColumns(text, 1), scale, BOXES.stand);
+      expect(window.width, text).toBeGreaterThanOrEqual(boxMetrics(scale, BOXES.stand, true, extra).width);
+    }
   });
 });
