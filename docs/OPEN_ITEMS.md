@@ -6,7 +6,7 @@ names where the evidence is. History lives elsewhere: the dated overview this li
 is [`handoffs/OVERVIEW_2026-11-18.md`](handoffs/OVERVIEW_2026-11-18.md), and the finished 0.2.6
 roadmap is [`CODENOTCH_GAP_ANALYSIS.md`](CODENOTCH_GAP_ANALYSIS.md).
 
-Last updated 2026-12-14. Latest release: Walder 0.4.1 (2026-11-29, the WindowServer port-leak fix and the removal of `get-windows`; 0.4.0 was 2026-11-21). On `main` since 0.4.1: the full-screen card fix (PR #50) and the 1.0-review fixes (PRs #52–#56). Evidence paths are from the repo root.
+Last updated 2026-12-14. Latest release: Walder 0.4.1 (2026-11-29, the WindowServer port-leak fix and the removal of `get-windows`; 0.4.0 was 2026-11-21). On `main` since 0.4.1: the full-screen card fix (PR #50) and the 1.0-review fixes (PRs #51–#56). Evidence paths are from the repo root.
 
 ## Needs an on-screen check: Mac
 
@@ -39,7 +39,7 @@ The macOS fullscreen watch now reads one long-lived `osascript` helper instead o
 Not run yet (the session can, no Victor needed):
 
 - QA 3.16 under Rosetta: the x64 build pre-fills Apple Silicon (needs Rosetta, Victor's call).
-- 10.4 Automatic following an OS theme switch (a system setting: Victor flips it), 10.5, 9.15c and 9.19 (hours long), 6.12e, 3.3b lying, 7.2a Codex half and 7.18 (need Codex hooks installed and trusted). `docs/QA-CHECKLIST.md`
+- 10.4 Automatic following an OS theme switch (a system setting: Victor flips it), 10.5, 9.15c and 9.19 (hours long), 6.12e, 7.2a Codex half and 7.18 (need Codex hooks installed and trusted). `docs/QA-CHECKLIST.md`
 - Chrome toolbar fullscreen: `npm run probe:fullscreen` with Always Show Toolbar on, with and without the bookmarks bar (Chrome is not on the Mac mini). `docs/handoffs/RECHECK_2026-11-18.md` b
 - The Antigravity process-name one-liner (Antigravity is not on the Mac mini); write the result down in `docs/DECISIONS.md` once it is run.
 - The 4.8 stale marker after a short sleep (needs the Mac asleep; Victor at the Mac). `docs/handoffs/QA_0.2.8_MAC_RECHECK.md`
@@ -81,8 +81,8 @@ Needs Victor at the PC (the session may not change Windows settings or sign in):
 
 Found by the 2026-12 1.0 review (the start-up error box, the hide-shortcut refusal, the 429 wording, Electron 45.7.0 and the hook install dialog text are fixed and merged, PRs #52–#56; their on-screen checks are under the Mac and Windows headings):
 
-- **Window frame and move CPU** (in progress on `fix/window-frame-cpu`): the window widens for one frame for some bubbles, and "zzz" changes its height; the macOS move filter uses about 4.8 % of a core. Fix both before 1.0.
-- **`npm run release` can upload a leftover older installer of the same version** (in progress on `fix/release-leftover`). `scripts/publish-release.ts` ▸ `releaseAssets`
+- **Window frame and move CPU** (in progress): the window widens for one frame for some bubbles, and "zzz" changes its height; the macOS move filter uses about 4.8 % of a core. Fix both before 1.0.
+- **`npm run release` can upload a leftover older installer of the same version** (in progress). `scripts/publish-release.ts` ▸ `releaseAssets`
 - Smaller: wrong facing and lost spot when saving after a drag fails (`src/main/overlay-window.ts` ▸ `remember(dropped)`); the settings control snaps back next to "Not saved" (`src/main/settings.ts` ▸ `saved = false`); Windows log rotation with a held `walder.log` (`src/main/log-file.ts` ▸ `renameSync`); a byte-order mark in the settings file sets the language for one launch (`src/main/language-boot.ts:31`); the bone menu shows a shortcut that another app owns (`src/main/tray.ts` ▸ `shortcutStatus`); zh-HK and zh-MO get English (`src/core/i18n/index.ts` ▸ the `split('-')` lookup); a `settings.json.walder-tmp-<pid>` file left after a failed hook install on a full disk (`src/main/claude-hooks.ts` ▸ `writeFile(tempPath`).
 - **`CLAUDE_CONFIG_DIR` is not read:** users who moved Claude Code's config folder may see no Claude usage.
 - **A 5xx answer to a login check still reads "Not logged in"** (the 429 case is fixed; a 429 is marked `rateLimited`, a 5xx is not). `src/core/last-check.ts`; `src/providers/claude-web.ts`, `src/providers/chatgpt-web.ts`
@@ -123,6 +123,7 @@ Electron 45.3.4 (checked on the Mac 2026-11-19: `["en-US","da-DK"]`).
 ## Docs
 
 - Handbook 0.4.0 pass done (2026-11-20). It states two things: a wobbling pet does not move him (QA 2.1a: passed on the PC 2026-11-20, not yet on the Mac) and the Intel build (untested, said so). If 2.1a fails on the Mac, correct the Click row. `docs/handbook/build_walder.py`
+- QA-CHECKLIST and this file still disagree or lack a record on: 2.2 and 3.3a at Windows 125 % (recorded as fails; the drag fix is in, no re-run written down); 2.1a on the Mac (no pass); the 12.4 row text (still says the Windows Hindi width was not measured, its Windows cell records a 2026-11-20 pass); the 3.8 installed half (a real restart is Victor's); and the Windows "never seen" list above against `docs/handoffs/WINDOWS_AUDIT_2026-11_REPORT.md`.
 - Unused code found by the 1.0 review: `shortcutPresetsFor` in `src/core/shortcuts.ts` (only its test calls it; `SHORTCUT_PRESETS` is used now, by the refusal rule), `src/renderer/panel.html:10-98`, `src/core/nudge.ts:437` (`promote`, unused `_now`). Check each before removing.
 
 ## Art
