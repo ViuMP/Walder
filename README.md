@@ -230,5 +230,5 @@ mode stops the animation, but nobody has run VoiceOver or Narrator through the W
 
 ## License
 
-The code is MIT: see [LICENSE](LICENSE). The dog and the other artwork are not. They are the
-author's own illustration, all rights reserved, under [art/LICENSE](art/LICENSE).
+The code is MIT: see [LICENSE](LICENSE). The dog and the other artwork are not. They were made
+by the author through AI image generation and tweaking, all rights reserved, under [art/LICENSE](art/LICENSE).
