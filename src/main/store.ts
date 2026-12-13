@@ -783,7 +783,7 @@ export function readHiddenServices(store: WalderStore): ServiceName[] {
  */
 export function readHideShortcut(store: WalderStore): string {
   const raw = store.get('hideShortcut');
-  if (looksLikeAccelerator(raw)) return (raw as string).trim();
+  if (looksLikeAccelerator(raw, process.platform)) return (raw as string).trim();
   vlog('hideShortcut is not usable; falling back to', DEFAULTS.hideShortcut);
   return DEFAULTS.hideShortcut;
 }

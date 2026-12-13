@@ -74,7 +74,7 @@ src/core/       Pure TypeScript: no Electron, no network, fully unit-tested.
                 behaviour.ts             arbitrates usage, hooks, clicks, fullscreen,
                                          and whether he is on screen at all
                 bubble.ts                speech-bubble wording and wrapping
-                shortcuts.ts             the vetted hide-shortcut presets and their labels
+                shortcuts.ts             hide-shortcut presets, labels and conflict checks
                 settings-spec.ts         every user setting: key, default, label, validation
                 overview-stage.ts        the Overview's staged choices, until Apply
                 semver.ts                version comparison for the update check

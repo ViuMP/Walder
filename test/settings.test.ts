@@ -41,6 +41,7 @@ type UserSettings = import('../src/core/settings-spec').UserSettings;
 type SettingKey = import('../src/core/settings-spec').SettingKey;
 
 const PALETTES = ['golden', 'red', 'cream'];
+const CONTEXT = { palettes: PALETTES, platform: process.platform };
 let dir: string;
 
 beforeEach(() => {
@@ -111,8 +112,8 @@ describe('the spec', () => {
   it('accepts each default and rejects junk for every key', () => {
     const defaults = settingDefaults(process.platform);
     for (const entry of SETTINGS) {
-      expect(entry.validate(defaults[entry.key], { palettes: PALETTES }).ok, entry.key).toBe(true);
-      expect(entry.validate({ junk: true }, { palettes: PALETTES }).ok, entry.key).toBe(false);
+      expect(entry.validate(defaults[entry.key], CONTEXT).ok, entry.key).toBe(true);
+      expect(entry.validate({ junk: true }, CONTEXT).ok, entry.key).toBe(false);
     }
   });
 
@@ -121,28 +122,42 @@ describe('the spec', () => {
     expect(spec?.group).toBe('app');
     expect(spec?.appliesOn).toBe('restart');
     expect(SETTINGS.filter((s) => s.group === 'app')[0]?.key).toBe('language');
-    for (const value of ['system', ...LANGUAGES]) expect(spec?.validate(value, { palettes: [] }).ok, value).toBe(true);
-    for (const value of ['ar', 'it', 'EN', 'zh-TW', '', null]) expect(spec?.validate(value, { palettes: [] }).ok).toBe(false);
+    for (const value of ['system', ...LANGUAGES]) expect(spec?.validate(value, CONTEXT).ok, value).toBe(true);
+    for (const value of ['ar', 'it', 'EN', 'zh-TW', '', null]) expect(spec?.validate(value, CONTEXT).ok).toBe(false);
     expect(settingDefaults(process.platform).language).toBe('system');
     expect(DEFAULTS.language).toBe('system');
   });
 
   it('offers Automatic, Light and Dark as the theme, Automatic by default', () => {
     const theme = SETTINGS.find((s) => s.key === 'theme');
-    for (const value of ['auto', 'light', 'dark']) expect(theme?.validate(value, { palettes: [] }).ok).toBe(true);
-    expect(theme?.validate('sepia', { palettes: [] }).ok).toBe(false);
+    for (const value of ['auto', 'light', 'dark']) expect(theme?.validate(value, CONTEXT).ok).toBe(true);
+    expect(theme?.validate('sepia', CONTEXT).ok).toBe(false);
     expect(theme?.group).toBe('appearance');
     expect(settingDefaults(process.platform).theme).toBe('auto');
   });
 
   it('holds the numeric limits the app actually uses', () => {
     const poll = SETTINGS.find((s) => s.key === 'pollIntervalSec');
-    expect(poll?.validate(179, { palettes: [] }).ok).toBe(false);
-    expect(poll?.validate(180, { palettes: [] }).ok).toBe(true);
-    expect(poll?.validate(90.5, { palettes: [] }).ok).toBe(false);
+    expect(poll?.validate(179, CONTEXT).ok).toBe(false);
+    expect(poll?.validate(180, CONTEXT).ok).toBe(true);
+    expect(poll?.validate(90.5, CONTEXT).ok).toBe(false);
     const port = SETTINGS.find((s) => s.key === 'hookPort');
-    expect(port?.validate(1023, { palettes: [] }).ok).toBe(false);
-    expect(port?.validate(65_536, { palettes: [] }).ok).toBe(false);
+    expect(port?.validate(1023, CONTEXT).ok).toBe(false);
+    expect(port?.validate(65_536, CONTEXT).ok).toBe(false);
+  });
+
+  it.each(['darwin', 'win32'])('returns a conflict message for a reserved shortcut on %s', (platform) => {
+    const shortcut = spec.settingSpec('hideShortcut');
+    const context = { palettes: PALETTES, platform };
+    expect(shortcut?.validate('CommandOrControl+C', context)).toEqual({
+      ok: false,
+      error: 'This combination would interfere with typing or a standard keyboard shortcut. Choose another combination.'
+    });
+    expect(shortcut?.validate('W', context)).toMatchObject({
+      ok: false,
+      error: 'Use modifiers and one key, for example Alt+Shift+W.'
+    });
+    expect(shortcut?.validate(' Shift+F9 ', context)).toEqual({ ok: true, value: 'Shift+F9' });
   });
 });
 
@@ -178,6 +193,17 @@ describe('the settings writer', () => {
     expect(settings.set('hideShortcut', 'W').ok).toBe(false);
     expect(store.get('size')).toBe(DEFAULTS.size);
     expect(store.get('palette')).toBe(DEFAULTS.palette);
+  });
+
+  it('refuses to save or apply a reserved shortcut', () => {
+    const store = createStore(dir);
+    const apply = vi.fn();
+    const settings = controller(store, { hideShortcut: apply });
+    store.set('hideShortcut', 'Shift+F9');
+
+    expect(settings.set('hideShortcut', 'CommandOrControl+C').ok).toBe(false);
+    expect(store.get('hideShortcut')).toBe('Shift+F9');
+    expect(apply).not.toHaveBeenCalled();
   });
 
   it('runs the side effect with the checked value and tells every listener', () => {

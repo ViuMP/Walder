@@ -171,7 +171,7 @@ and every face, wiggle and bubble he has.
 | Visibility ▸ Show in overview | Which services appear on the card, may bark and are checked. A hidden service makes no requests. |
 | Visibility ▸ Hover card | The standard card, or Advanced customization with your own lines. |
 | Visibility ▸ Hide when idle | Keeps him off screen until he has something to say. |
-| Visibility ▸ Shortcut | The global shortcut that turns Hide when idle on and off. |
+| Visibility ▸ Shortcut | The global shortcut that turns Hide when idle on and off. Walder refuses combinations that interfere with typing or standard shortcuts. |
 | Visibility ▸ Sleep during fullscreen video | Curls him up small while a fullscreen video or game is in front. |
 | Usage ▸ Refresh interval | Seconds between usage checks, from 180 to 86400. |
 | Usage ▸ Codex credit price | The price per Codex credit for the cost on the card, or off. |

@@ -257,6 +257,7 @@ export const de = {
   'valid.unknownService': 'Unbekannter Dienst.',
   'valid.notLayout': 'Kein Kartenlayout.',
   'valid.shortcut': 'Sondertasten und eine Taste verwenden, zum Beispiel Alt+Shift+W.',
+  'valid.shortcutConflict': 'Diese Tastenkombination kann beim Tippen stören oder ein gängiges Tastenkürzel blockieren. Wählen Sie eine andere Kombination.',
   'valid.creditPrice': 'Einen Betrag über 0 und einen Währungscode aus drei Buchstaben eingeben.',
 
   'lock.launchAtLogin': 'Nur die installierte App kann bei der Anmeldung starten.',

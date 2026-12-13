@@ -78,6 +78,8 @@ Needs Victor at the PC (the session may not change Windows settings or sign in):
 
 ## Fixes
 
+- **Hide when idle shortcut refusal** (2026-12-13, `fix/shortcut-refuse`): manual QA 9.12a is pending on macOS, Windows and Linux. The full `npm test` and standard `npm run build` still need a run where localhost listeners and the `tsx` CLI socket are allowed. The focused tests passed and the production bundles built after running the prebuild steps with Node's `tsx` loader. `docs/QA-CHECKLIST.md`
+
 Merged with `fixes-0.3.2` (PR #36, 2026-11-19; their QA rows are above): the
 top-edge round trip, the ink clamp (in part), the SESSIONS cap, the two token rows, the card over
 the menu, out-of-date hook commands, the Windows hook dialog parent, Claude renewal paths, two Codex

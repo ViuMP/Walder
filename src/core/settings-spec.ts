@@ -31,7 +31,7 @@ import {
   type ResetStyle
 } from './card-layout';
 import { SERVICES, isServiceName, type ServiceName } from './services';
-import { defaultHideShortcut, looksLikeAccelerator } from './shortcuts';
+import { defaultHideShortcut, hideShortcutProblem } from './shortcuts';
 import { isCreditPrice, type CreditPrice } from './usage';
 import { MIN_POLL_SEC } from './poll-schedule';
 import { STRINGS, t, type StringKey } from './strings';
@@ -177,6 +177,7 @@ export interface SettingSpec<K extends SettingKey = SettingKey> {
 export interface ValidationContext {
   /** The palette ids the sprite sheet has. Empty means "accept any non-empty id". */
   palettes: readonly string[];
+  platform: string;
 }
 
 const ok = <T>(value: T): Validation<T> => ({ ok: true, value });
@@ -327,10 +328,12 @@ export const SETTINGS: readonly SettingSpec[] = [
     label: t('tray.shortcut'),
     help: t('help.hideShortcut'),
     control: { kind: 'shortcut' },
-    validate: (value) =>
-      looksLikeAccelerator(value)
-        ? ok((value as string).trim())
-        : fail(t('valid.shortcut'))
+    validate: (value, { platform }) => {
+      const problem = hideShortcutProblem(value, platform);
+      if (problem === 'conflict') return fail(t('valid.shortcutConflict'));
+      if (problem === 'invalid') return fail(t('valid.shortcut'));
+      return ok((value as string).trim());
+    }
   },
   {
     key: 'sleepInFullscreen',

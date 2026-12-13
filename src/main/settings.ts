@@ -145,7 +145,7 @@ export function createSettings(deps: SettingsDeps): Settings {
     if (spec === undefined) return { ok: false, error: `"${key}" is not a setting.` };
     const reason = locked()[spec.key];
     if (reason !== undefined) return { ok: false, error: reason };
-    const checked = spec.validate(value, { palettes: deps.palettes() });
+    const checked = spec.validate(value, { palettes: deps.palettes(), platform: process.platform });
     if (!checked.ok) return checked;
 
     let saved = true;

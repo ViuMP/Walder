@@ -32,7 +32,7 @@ store takes its defaults from it, the window draws one control per entry, and
 | `hiddenServices` | Visibility ▸ Show in overview | All shown | Any of the five services hidden | At once |
 | `cardLayout` | Visibility ▸ Hover card | Standard layout | Standard, or Advanced customization: always the Large card, up to 200 card lines in any order, each on or off | On Apply |
 | `hideWhenIdle` | Visibility ▸ Hide when idle | Off | On, Off | At once |
-| `hideShortcut` | Visibility ▸ Shortcut | Control+Command+W (macOS), Alt+Shift+W (Windows) | At least one modifier and one key, e.g. `Alt+Shift+H` | At once |
+| `hideShortcut` | Visibility ▸ Shortcut | Control+Command+W (macOS), Alt+Shift+W (Windows) | A combination such as `Shift+F9`. Walder refuses combinations that interfere with typing or standard shortcuts, including Shift+A and Ctrl+C on every platform and Cmd+Q on macOS. A refused value in the settings file falls back to the platform default. | At once |
 | `sleepInFullscreen` | Visibility ▸ Sleep during fullscreen video | On | On, Off | At once |
 | `pollIntervalSec` | Usage ▸ Refresh interval | 180 | Whole seconds, 180 to 86400 | Next check |
 | `codexCreditPrice` | Usage ▸ Codex credit price | 0.04 USD | Off, or an amount above 0 and a three-letter currency code | After restart |

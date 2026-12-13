@@ -254,6 +254,7 @@ export const es = {
   'valid.unknownService': 'Servicio desconocido.',
   'valid.notLayout': 'No es una disposición de tarjeta.',
   'valid.shortcut': 'Usa modificadores y una tecla, por ejemplo Alt+Shift+W.',
+  'valid.shortcutConflict': 'Esta combinación de teclas puede interferir al escribir o bloquear un atajo de teclado habitual. Elige otra combinación.',
   'valid.creditPrice': 'Introduce un importe mayor que 0 y un código de moneda de tres letras.',
 
   'lock.launchAtLogin': 'Solo la app instalada puede abrirse al iniciar sesión.',
