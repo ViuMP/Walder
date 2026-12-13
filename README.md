@@ -124,6 +124,10 @@ alerts, Preview before you apply, the hover card editor, the light theme and the
 
 ## Install
 
+Walder is not signed, so the first launch shows a warning on both systems. The steps to open it
+are in [INSTALL.md](INSTALL.md#macos) (macOS, Open Anyway) and [INSTALL.md](INSTALL.md#windows)
+(Windows, SmartScreen).
+
 **macOS** (tested on Apple Silicon with macOS 27; macOS 13 or newer and Intel Macs should work but are untested, please report problems as an [issues](https://github.com/ViuMP/Walder/issues/new)). Apple Silicon (Apple menu ▸ About This Mac shows an "Apple M…" chip):
 
 ```bash

@@ -11,7 +11,8 @@ tested on a second monitor. Windows 10 is not supported: Microsoft ended its sup
 October 2025.
 
 Both installers are on the [latest release](https://github.com/ViuMP/Walder/releases/latest).
-Neither is signed with a paid certificate, so each operating system warns you once.
+Neither is signed, so the first launch shows a warning: the steps are under [macOS](#macos)
+(Open Anyway) and [Windows](#windows) (SmartScreen), right below.
 
 ## macOS
 
