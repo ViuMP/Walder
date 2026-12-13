@@ -19,6 +19,8 @@
 import { t } from '../core/strings';
 
 export interface StartupGuardDeps {
+  /** Called first, before the box: the box can be up while a second launch arrives. */
+  onFailure(): void;
   warn(message: string, error: unknown): void;
   showErrorBox(title: string, body: string): void;
   exit(code: number): void;
@@ -30,6 +32,7 @@ export function runStartup(start: () => void, deps: StartupGuardDeps): void {
   try {
     start();
   } catch (error) {
+    deps.onFailure();
     deps.warn('start-up failed:', error);
     const body = t('startup.failedBody');
     try {

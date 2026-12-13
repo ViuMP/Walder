@@ -201,6 +201,9 @@ let logPath: string | undefined;
  */
 let intro: Array<() => void> = [];
 
+/** Set by `runStartup` when start-up threw; the process exits once its error box is closed. */
+let startupFailed = false;
+
 /**
  * Start writing the log file, before anything else can have something to say.
  *
@@ -1795,6 +1798,8 @@ if (!gotTheLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
+    // Start-up failed and its error box is up: build nothing, it is about to exit.
+    if (startupFailed) return;
     // Nothing to focus — the overlay deliberately never takes focus. Just make
     // sure it is actually there.
     //
@@ -1873,8 +1878,16 @@ if (!gotTheLock) {
     startFileLog();
 
     runStartup(afterReady, {
+      onFailure: () => {
+        startupFailed = true;
+      },
       warn,
-      showErrorBox: (title, body) => dialog.showErrorBox(title, body),
+      showErrorBox: (title, body) => {
+        // No dock icon and not the active app: without this the box can open
+        // behind other windows. Safe with no window, as in `settings-window.ts`.
+        if (process.platform === 'darwin') app.focus({ steal: true });
+        dialog.showErrorBox(title, body);
+      },
       // Exit, not quit: no `before-quit` teardown on half-built state.
       exit: (code) => app.exit(code),
       // The full path, as the tray's Reveal log file uses: the box stays on this

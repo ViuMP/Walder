@@ -15,6 +15,7 @@ function deps(over: Partial<StartupGuardDeps> = {}): { calls: string[]; deps: St
   return {
     calls,
     deps: {
+      onFailure: () => calls.push('failed'),
       warn: (message, error) => calls.push(`warn ${message} ${String(error)}`),
       showErrorBox: (title, body) => calls.push(`box ${title} | ${body}`),
       exit: (code) => calls.push(`exit ${code}`),
@@ -31,6 +32,7 @@ describe('runStartup', () => {
       throw new Error('EACCES: permission denied');
     }, d);
     expect(calls).toEqual([
+      'failed',
       'warn start-up failed: Error: EACCES: permission denied',
       'box Walder could not start | Something went wrong while Walder was starting, so it has closed.\n\nThe details are in the log file:\n~/Library/Logs/walder/walder.log',
       'exit 1'
@@ -50,10 +52,10 @@ describe('runStartup', () => {
     runStartup(() => {
       throw new Error('boom');
     }, d);
-    expect(calls[1]).toBe(
+    expect(calls[2]).toBe(
       'box Walder could not start | Something went wrong while Walder was starting, so it has closed.'
     );
-    expect(calls[2]).toBe('exit 1');
+    expect(calls[3]).toBe('exit 1');
   });
 
   it('still exits when the box itself fails', () => {
@@ -87,14 +89,19 @@ describe('main/index.ts', () => {
   const source = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
 
   it('runs everything after the log file, start() included, under runStartup with app.exit', () => {
-    const body = source.slice(source.indexOf('function afterReady(): void {'));
-    const afterReady = body.slice(0, body.indexOf('\n  }\n'));
-    expect(afterReady).toMatch(/\n {4}start\(\);\n/);
-    expect(source).toMatch(/startFileLog\(\);\s+runStartup\(afterReady, \{/);
-    expect(source).toContain('exit: (code) => app.exit(code)');
+    const afterReady = source.slice(source.indexOf('function afterReady()'), source.indexOf('runStartup(afterReady'));
+    expect(afterReady).toMatch(/^\s*start\(\);$/m);
+    expect(source).toMatch(/startFileLog\(\);\s*runStartup\(afterReady,/);
+    expect(source).toMatch(/exit:\s*\(code\)\s*=>\s*app\.exit\(code\)/);
+  });
+
+  it('a second launch builds no window once start-up has failed', () => {
+    const handler = source.slice(source.indexOf("app.on('second-instance'"));
+    expect(handler.slice(0, handler.indexOf('ensureOverlay()'))).toMatch(/if \(startupFailed\) return;/);
+    expect(source).toMatch(/onFailure:\s*\(\)\s*=>\s*\{?\s*startupFailed = true/);
   });
 
   it('sends a broken sprite sheet through the same path (rethrows, no silent exit)', () => {
-    expect(source).toMatch(/warn\('sprite sheet failed validation:', error\);\n\s+throw error;/);
+    expect(source).toMatch(/warn\('sprite sheet failed validation:', error\);\s*throw error;/);
   });
 });
