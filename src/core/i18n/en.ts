@@ -206,11 +206,11 @@ export const en = {
   'hooks.claude.removeDetail':
     "This takes Walder's four entries out of\n{path}\n\nNothing else in the file is touched, and a dated copy of it is saved beside it first. Claude Code stops telling Walder when a reply is done, and is otherwise unaffected.",
   'hooks.claude.installDetail':
-    "This writes Walder's four entries to\n{path}\n\nThey send a short message to Walder on this machine when Claude Code finishes a reply or waits for you, and do nothing else. A dated copy of the file is saved beside it first.",
+    "This writes Walder's four entries to\n{path}\n\nThey run on every prompt, tool call, finished reply and wait, and pass that event's details to Walder on this computer only. Walder uses them for the dog's mood and the SESSIONS line. Nothing is sent anywhere else. A dated copy of the file is saved beside it first.",
   'hooks.codex.removeDetail':
     "This takes Walder's four entries out of\n{path}\n\nNothing else in the file is touched, and a dated copy of it is saved beside it first. Codex stops telling Walder when a turn is done, and is otherwise unaffected.",
   'hooks.codex.installDetail':
-    "This writes Walder's four entries to\n{path}\n\nThey send a short message to Walder on this machine when Codex finishes a turn or waits for you, and do nothing else. A dated copy of the file is saved beside it first. Your Codex settings file (config.toml) is not touched.\n\nCodex runs them only after you trust them once, by typing /hooks inside Codex. Walder cannot do that step for you.",
+    "This writes Walder's four entries to\n{path}\n\nThey run on every prompt, tool call, finished turn and wait, and pass that event's details to Walder on this computer only. Walder uses them for the dog's mood and the SESSIONS line. Nothing is sent anywhere else. A dated copy of the file is saved beside it first. Your Codex settings file (config.toml) is not touched.\n\nCodex runs them only after you trust them once, by typing /hooks inside Codex. Walder cannot do that step for you.",
   'hooks.offerLater': '\n\nYou can do this later from the tray menu (Hooks ▸ Install {tool} hooks…).',
   'hooks.resultTitle': '{tool} hooks',
   'hooks.backup': 'The original file was copied to {path}.',

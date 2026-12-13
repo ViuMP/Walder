@@ -180,11 +180,11 @@ export const da = {
   'hooks.claude.removeDetail':
     'Dette fjerner Walders fire poster fra\n{path}\n\nIntet andet i filen røres, og en dateret kopi af den gemmes ved siden af først. Claude Code holder op med at fortælle Walder, når et svar er færdigt, og påvirkes ellers ikke.',
   'hooks.claude.installDetail':
-    'Dette skriver Walders fire poster til\n{path}\n\nDe sender en kort besked til Walder på denne computer, når Claude Code er færdig med et svar eller venter på dig, og gør intet andet. En dateret kopi af filen gemmes ved siden af først.',
+    'Dette skriver Walders fire poster til\n{path}\n\nDe kører ved hvert prompt, hvert værktøjskald, hvert færdigt svar og hver ventetid, og sender den hændelses detaljer til Walder kun på denne computer. Walder bruger dem til hundens humør og SESSIONS-linjen. Intet sendes andre steder hen. En dateret kopi af filen gemmes ved siden af først.',
   'hooks.codex.removeDetail':
     'Dette fjerner Walders fire poster fra\n{path}\n\nIntet andet i filen røres, og en dateret kopi af den gemmes ved siden af først. Codex holder op med at fortælle Walder, når en omgang er færdig, og påvirkes ellers ikke.',
   'hooks.codex.installDetail':
-    'Dette skriver Walders fire poster til\n{path}\n\nDe sender en kort besked til Walder på denne computer, når Codex er færdig med en omgang eller venter på dig, og gør intet andet. En dateret kopi af filen gemmes ved siden af først. Din Codex-indstillingsfil (config.toml) røres ikke.\n\nCodex kører dem først, når du har godkendt dem én gang ved at skrive /hooks i Codex. Det trin kan Walder ikke gøre for dig.',
+    'Dette skriver Walders fire poster til\n{path}\n\nDe kører ved hvert prompt, hvert værktøjskald, hver færdig omgang og hver ventetid, og sender den hændelses detaljer til Walder kun på denne computer. Walder bruger dem til hundens humør og SESSIONS-linjen. Intet sendes andre steder hen. En dateret kopi af filen gemmes ved siden af først. Din Codex-indstillingsfil (config.toml) røres ikke.\n\nCodex kører dem først, når du har godkendt dem én gang ved at skrive /hooks i Codex. Det trin kan Walder ikke gøre for dig.',
   'hooks.offerLater': '\n\nDu kan gøre det senere fra Walders menu (Hooks ▸ Installer {tool}-hooks…).',
   'hooks.resultTitle': '{tool}-hooks',
   'hooks.backup': 'Den oprindelige fil blev kopieret til {path}.',

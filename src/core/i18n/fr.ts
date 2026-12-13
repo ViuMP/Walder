@@ -182,11 +182,11 @@ export const fr = {
   'hooks.claude.removeDetail':
     'Cela retire les quatre entrées de Walder de\n{path}\n\nRien d’autre n’est modifié dans le fichier, et une copie datée est d’abord enregistrée à côté. Claude Code cesse de prévenir Walder quand une réponse est terminée, et rien d’autre ne change.',
   'hooks.claude.installDetail':
-    'Cela écrit les quatre entrées de Walder dans\n{path}\n\nElles envoient un court message à Walder sur cet ordinateur quand Claude Code termine une réponse ou vous attend, et rien d’autre. Une copie datée du fichier est d’abord enregistrée à côté.',
+    'Cela écrit les quatre entrées de Walder dans\n{path}\n\nElles s’exécutent à chaque message, chaque appel d’outil, chaque réponse terminée et chaque attente, et transmettent les détails de cet événement uniquement à Walder sur cet ordinateur. Walder s’en sert pour l’humeur du chien et la ligne SESSIONS. Rien n’est envoyé ailleurs. Une copie datée du fichier est d’abord enregistrée à côté.',
   'hooks.codex.removeDetail':
     'Cela retire les quatre entrées de Walder de\n{path}\n\nRien d’autre n’est modifié dans le fichier, et une copie datée est d’abord enregistrée à côté. Codex cesse de prévenir Walder quand un tour est terminé, et rien d’autre ne change.',
   'hooks.codex.installDetail':
-    'Cela écrit les quatre entrées de Walder dans\n{path}\n\nElles envoient un court message à Walder sur cet ordinateur quand Codex termine un tour ou vous attend, et rien d’autre. Une copie datée du fichier est d’abord enregistrée à côté. Votre fichier de réglages Codex (config.toml) n’est pas modifié.\n\nCodex ne les exécute qu’après que vous leur avez fait confiance une fois, en tapant /hooks dans Codex. Walder ne peut pas faire cette étape à votre place.',
+    'Cela écrit les quatre entrées de Walder dans\n{path}\n\nElles s’exécutent à chaque message, chaque appel d’outil, chaque tour terminé et chaque attente, et transmettent les détails de cet événement uniquement à Walder sur cet ordinateur. Walder s’en sert pour l’humeur du chien et la ligne SESSIONS. Rien n’est envoyé ailleurs. Une copie datée du fichier est d’abord enregistrée à côté. Votre fichier de réglages Codex (config.toml) n’est pas modifié.\n\nCodex ne les exécute qu’après que vous leur avez fait confiance une fois, en tapant /hooks dans Codex. Walder ne peut pas faire cette étape à votre place.',
   'hooks.offerLater': '\n\nVous pourrez le faire plus tard depuis le menu de Walder (Hooks ▸ Installer les hooks {tool}…).',
   'hooks.resultTitle': 'Hooks {tool}',
   'hooks.backup': 'Le fichier d’origine a été copié dans {path}.',

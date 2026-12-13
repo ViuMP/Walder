@@ -183,11 +183,11 @@ export const de = {
   'hooks.claude.removeDetail':
     'Damit werden Walders vier Einträge aus\n{path}\nentfernt.\n\nSonst wird nichts in der Datei angefasst, und vorher wird eine datierte Kopie daneben gespeichert. Claude Code meldet Walder dann nicht mehr, wenn eine Antwort fertig ist, und bleibt sonst unverändert.',
   'hooks.claude.installDetail':
-    'Damit werden Walders vier Einträge in\n{path}\ngeschrieben.\n\nSie schicken Walder auf diesem Rechner eine kurze Nachricht, wenn Claude Code eine Antwort beendet oder auf Sie wartet, und tun sonst nichts. Vorher wird eine datierte Kopie der Datei daneben gespeichert.',
+    'Damit werden Walders vier Einträge in\n{path}\ngeschrieben.\n\nSie laufen bei jeder Eingabe, jedem Tool-Aufruf, jeder beendeten Antwort und jedem Warten und geben die Details dieses Ereignisses nur an Walder auf diesem Rechner weiter. Walder nutzt sie für die Stimmung des Hundes und die SESSIONS-Zeile. Nichts wird anderswohin gesendet. Vorher wird eine datierte Kopie der Datei daneben gespeichert.',
   'hooks.codex.removeDetail':
     'Damit werden Walders vier Einträge aus\n{path}\nentfernt.\n\nSonst wird nichts in der Datei angefasst, und vorher wird eine datierte Kopie daneben gespeichert. Codex meldet Walder dann nicht mehr, wenn ein Durchgang fertig ist, und bleibt sonst unverändert.',
   'hooks.codex.installDetail':
-    'Damit werden Walders vier Einträge in\n{path}\ngeschrieben.\n\nSie schicken Walder auf diesem Rechner eine kurze Nachricht, wenn Codex einen Durchgang beendet oder auf Sie wartet, und tun sonst nichts. Vorher wird eine datierte Kopie der Datei daneben gespeichert. Ihre Codex-Einstellungsdatei (config.toml) bleibt unberührt.\n\nCodex führt sie erst aus, wenn Sie ihnen einmal vertraut haben, indem Sie in Codex /hooks eingeben. Diesen Schritt kann Walder nicht für Sie erledigen.',
+    'Damit werden Walders vier Einträge in\n{path}\ngeschrieben.\n\nSie laufen bei jeder Eingabe, jedem Tool-Aufruf, jedem beendeten Durchgang und jedem Warten und geben die Details dieses Ereignisses nur an Walder auf diesem Rechner weiter. Walder nutzt sie für die Stimmung des Hundes und die SESSIONS-Zeile. Nichts wird anderswohin gesendet. Vorher wird eine datierte Kopie der Datei daneben gespeichert. Ihre Codex-Einstellungsdatei (config.toml) bleibt unberührt.\n\nCodex führt sie erst aus, wenn Sie ihnen einmal vertraut haben, indem Sie in Codex /hooks eingeben. Diesen Schritt kann Walder nicht für Sie erledigen.',
   'hooks.offerLater': '\n\nSie können das später im Walder-Menü erledigen (Hooks ▸ {tool}-Hooks installieren…).',
   'hooks.resultTitle': '{tool}-Hooks',
   'hooks.backup': 'Die ursprüngliche Datei wurde nach {path} kopiert.',
