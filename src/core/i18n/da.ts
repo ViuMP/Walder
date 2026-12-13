@@ -418,5 +418,9 @@ export const da = {
   'window.cardNotAppliedYet': 'Infokort: ikke anvendt endnu.',
   'window.cardNotApplied': 'Infokort: ikke anvendt.',
   'window.cardError': 'Infokort: {error}',
-  'window.cardNotSaved': 'Infokort: anvendt, men indstillingsfilen kunne ikke skrives.'
+  'window.cardNotSaved': 'Infokort: anvendt, men indstillingsfilen kunne ikke skrives.',
+  // src/main/startup-guard.ts (a native error box when start-up throws)
+  'startup.failedTitle': 'Walder kunne ikke starte',
+  'startup.failedBody': 'Noget gik galt, da Walder startede, så Walder er lukket.',
+  'startup.failedLog': 'Detaljerne står i logfilen:\n{path}'
 } as const satisfies Record<StringKey, string>;

@@ -424,5 +424,9 @@ export const fr = {
   'window.cardNotAppliedYet': 'Carte de survol : pas encore appliquée.',
   'window.cardNotApplied': 'Carte de survol : non appliquée.',
   'window.cardError': 'Carte de survol : {error}',
-  'window.cardNotSaved': 'Carte de survol : appliquée, mais le fichier de réglages n’a pas pu être écrit.'
+  'window.cardNotSaved': 'Carte de survol : appliquée, mais le fichier de réglages n’a pas pu être écrit.',
+  // src/main/startup-guard.ts (a native error box when start-up throws)
+  'startup.failedTitle': 'Walder n’a pas pu démarrer',
+  'startup.failedBody': 'Un problème est survenu au démarrage de Walder, qui s’est donc fermé.',
+  'startup.failedLog': 'Les détails sont dans le fichier journal:\n{path}'
 } as const satisfies Record<StringKey, string>;

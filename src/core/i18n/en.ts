@@ -462,5 +462,9 @@ export const en = {
   'window.cardNotAppliedYet': 'Hover card: not applied yet.',
   'window.cardNotApplied': 'Hover card: not applied.',
   'window.cardError': 'Hover card: {error}',
-  'window.cardNotSaved': 'Hover card: applied, but the settings file could not be written.'
+  'window.cardNotSaved': 'Hover card: applied, but the settings file could not be written.',
+  // src/main/startup-guard.ts (a native error box when start-up throws)
+  'startup.failedTitle': 'Walder could not start',
+  'startup.failedBody': 'Something went wrong while Walder was starting, so it has closed.',
+  'startup.failedLog': 'The details are in the log file:\n{path}'
 } as const;

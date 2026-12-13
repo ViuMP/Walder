@@ -425,5 +425,9 @@ export const es = {
   'window.cardNotAppliedYet': 'Tarjeta flotante: aún sin aplicar.',
   'window.cardNotApplied': 'Tarjeta flotante: sin aplicar.',
   'window.cardError': 'Tarjeta flotante: {error}',
-  'window.cardNotSaved': 'Tarjeta flotante: aplicada, pero no se ha podido escribir el archivo de ajustes.'
+  'window.cardNotSaved': 'Tarjeta flotante: aplicada, pero no se ha podido escribir el archivo de ajustes.',
+  // src/main/startup-guard.ts (a native error box when start-up throws)
+  'startup.failedTitle': 'Walder no pudo iniciarse',
+  'startup.failedBody': 'Algo salió mal al iniciar Walder, así que se ha cerrado.',
+  'startup.failedLog': 'Los detalles están en el archivo de registro:\n{path}'
 } as const satisfies Record<StringKey, string>;

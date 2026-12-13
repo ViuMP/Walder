@@ -416,5 +416,9 @@ export const zhCN = {
   'window.cardNotAppliedYet': '悬停卡片：尚未应用。',
   'window.cardNotApplied': '悬停卡片：未应用。',
   'window.cardError': '悬停卡片：{error}',
-  'window.cardNotSaved': '悬停卡片：已应用，但无法写入设置文件。'
+  'window.cardNotSaved': '悬停卡片：已应用，但无法写入设置文件。',
+  // src/main/startup-guard.ts (a native error box when start-up throws)
+  'startup.failedTitle': 'Walder 无法启动',
+  'startup.failedBody': 'Walder 启动时出错，已关闭。',
+  'startup.failedLog': '详情请查看日志文件：\n{path}'
 } as const satisfies Record<StringKey, string>;
