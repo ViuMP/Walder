@@ -124,11 +124,11 @@ alerts, Preview before you apply, the hover card editor, the light theme and the
 
 ## Install
 
-Walder is not signed, so the first launch shows a warning on both systems. The steps to open it
-are in [INSTALL.md](INSTALL.md#macos) (macOS, Open Anyway) and [INSTALL.md](INSTALL.md#windows)
-(Windows, SmartScreen).
+Walder is not signed with a paid certificate, so the first launch shows a warning on both
+systems. The steps to open it are in INSTALL.md: [macOS](INSTALL.md#macos) (Open Anyway) and
+[Windows](INSTALL.md#windows) (SmartScreen).
 
-**macOS** (tested on Apple Silicon with macOS 27; macOS 13 or newer and Intel Macs should work but are untested, please report problems as an [issues](https://github.com/ViuMP/Walder/issues/new)). Apple Silicon (Apple menu ▸ About This Mac shows an "Apple M…" chip):
+**macOS** (tested on Apple Silicon with macOS 27; macOS 13 or newer and Intel Macs should work but are untested, please [open an issue](https://github.com/ViuMP/Walder/issues/new)). Apple Silicon (Apple menu ▸ About This Mac shows an "Apple M…" chip):
 
 ```bash
 curl -L -o ~/Downloads/Walder-mac-arm64.dmg https://github.com/ViuMP/Walder/releases/latest/download/Walder-mac-arm64.dmg && open ~/Downloads/Walder-mac-arm64.dmg
@@ -151,9 +151,8 @@ Invoke-WebRequest https://github.com/ViuMP/Walder/releases/latest/download/Walde
 ```
 
 When SmartScreen warns you, click **More info**, then **Run anyway**. Tested on one Windows 11 PC
-at 100 % and 125 % scaling, not yet on a second monitor.
+at 100 % scaling and partly at 125 %, not yet on a second monitor.
 
-The installers are not signed with a paid certificate, so each system warns you once.
 [INSTALL.md](INSTALL.md) has every step, the first run, updating, uninstalling and building from
 source. If something goes wrong (no dog, no card, a login that will not stick),
 [docs/troubleshooting.md](docs/troubleshooting.md) has the fixes. The [handbook](https://viump.github.io/Walder/) covers the first five minutes of setup
