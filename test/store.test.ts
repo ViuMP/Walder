@@ -989,6 +989,10 @@ describe('readHideShortcut', () => {
     expect(readHideShortcut(fakeStore({ hideShortcut: undefined as never }))).toBe(fallback);
     expect(readHideShortcut(fakeStore({ hideShortcut: 42 as never }))).toBe(fallback);
   });
+
+  it('falls back for a saved shortcut that would take over copy', () => {
+    expect(readHideShortcut(fakeStore({ hideShortcut: 'CommandOrControl+C' }))).toBe(fallback);
+  });
 });
 
 describe('readHiddenBuckets (dead since 0.2.7, read once by the migration)', () => {

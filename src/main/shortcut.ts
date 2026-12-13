@@ -95,7 +95,7 @@ export function createShortcutBinder(deps: ShortcutBinderDeps): ShortcutBinder {
     apply(accelerator: string): ShortcutStatus {
       release();
 
-      if (!looksLikeAccelerator(accelerator)) {
+      if (!looksLikeAccelerator(accelerator, process.platform)) {
         warn(`the hide shortcut "${accelerator}" is not usable; it is switched off`);
         status = 'invalid';
         return status;

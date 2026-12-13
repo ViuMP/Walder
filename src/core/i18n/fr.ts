@@ -256,6 +256,7 @@ export const fr = {
   'valid.unknownService': 'Service inconnu.',
   'valid.notLayout': 'Ce n’est pas une disposition de carte.',
   'valid.shortcut': 'Utilisez des touches de modification et une seule touche, par exemple Alt+Shift+W.',
+  'valid.shortcutConflict': 'Cette combinaison de touches peut gêner la saisie ou bloquer un raccourci clavier courant. Choisissez une autre combinaison.',
   'valid.creditPrice': 'Saisissez un montant supérieur à 0 et un code de devise à trois lettres.',
 
   'lock.launchAtLogin': 'Seule l’app installée peut s’ouvrir à la connexion.',

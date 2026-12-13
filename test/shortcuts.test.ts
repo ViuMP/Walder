@@ -1,12 +1,5 @@
 /**
- * The vetted shortcut table, its labels and its validator.
- *
- * The point of pinning this in a test is that every value in
- * `core/shortcuts.ts` is a *research result* rather than a preference — which
- * combinations Windows' own shell has taken, which ones the Danish keyboard
- * layout eats, which modifier Electron cannot actually register. None of that
- * is visible from the code, and all of it is one careless edit away from being
- * lost. So the two absolute rules get their own cases, by name.
+ * The shortcut presets, their labels and the combinations Walder may bind.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -78,12 +71,9 @@ describe('the preset table', () => {
     }
   });
 
-  it('has a unique id per preset and a usable accelerator everywhere', () => {
+  it('has a unique id per preset', () => {
     const ids = SHORTCUT_PRESETS.map((preset) => preset.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const accelerator of allAccelerators()) {
-      expect(looksLikeAccelerator(accelerator), accelerator).toBe(true);
-    }
   });
 
   it('shows no accelerator twice in the menu', () => {
@@ -133,38 +123,74 @@ describe('shortcutLabel', () => {
 });
 
 describe('looksLikeAccelerator', () => {
-  it('accepts the shapes Electron accepts', () => {
-    expect(looksLikeAccelerator('Control+Command+W')).toBe(true);
-    expect(looksLikeAccelerator('Alt+Shift+W')).toBe(true);
-    expect(looksLikeAccelerator('Shift+F9')).toBe(true);
-    expect(looksLikeAccelerator('CommandOrControl+Shift+Space')).toBe(true);
-    expect(looksLikeAccelerator('Control+Shift+1')).toBe(true);
+  it.each(PLATFORMS)('accepts the default and every preset on %s', (platform) => {
+    expect(looksLikeAccelerator(defaultHideShortcut(platform), platform)).toBe(true);
+    for (const preset of SHORTCUT_PRESETS) {
+      const accelerator = presetAccelerator(preset, platform);
+      expect(looksLikeAccelerator(accelerator, platform), accelerator).toBe(true);
+    }
+  });
+
+  it.each(PLATFORMS)('reserves Shift alone outside the existing presets on %s', (platform) => {
+    for (const accelerator of ['Shift+A', 'Shift+1', 'Shift+Tab', 'Shift+F4']) {
+      expect(looksLikeAccelerator(accelerator, platform), accelerator).toBe(false);
+    }
+  });
+
+  it.each([
+    'Option+W', 'Alt+2', 'Option+Space', 'Option+Plus', 'Command+Q', 'Cmd+C',
+    'Control+C', 'Control+A', 'Control+Space',
+    'CommandOrControl+1', 'CmdOrCtrl+Space', 'Cmd+Tab', 'Shift+Cmd+Tab',
+    'Shift+CommandOrControl+Z', 'Cmd+Shift+3', 'Shift+Cmd+4', 'Cmd+Shift+5',
+    '  oPTion + cmd + esc  ', 'Shift+Cmd+Q', 'Cmd+Shift+Option+Q', 'Control+CmdOrCtrl+Q',
+    'Control+Cmd+F', 'Control+Cmd+Space', 'Alt+F4', 'Alt+Tab'
+  ])('refuses %s on macOS, regardless of spelling or modifier order', (accelerator) => {
+    expect(looksLikeAccelerator(accelerator, 'darwin')).toBe(false);
+  });
+
+  it.each(['win32', 'linux'])('reserves typing and system combinations on %s', (platform) => {
+    for (const accelerator of [
+      'Control+C', 'Ctrl+1', 'CmdOrCtrl+Tab', 'CommandOrControl+Backspace',
+      'Shift+Control+Z', 'CmdOrCtrl+Shift+Z', 'Ctrl+Shift+Esc', 'Alt+F', 'Alt+F4', 'Alt+Tab',
+      'Shift+Alt+Tab', 'Alt+Space', 'Option+Ctrl+2', 'Ctrl+Shift+Alt+E', 'Cmd+Shift+A'
+    ]) {
+      expect(looksLikeAccelerator(accelerator, platform), accelerator).toBe(false);
+    }
+  });
+
+  it.each(['Ctrl+F4', 'Ctrl+Shift+C', 'Ctrl+Shift+V'])('reserves %s off macOS', (accelerator) => {
+    expect(looksLikeAccelerator(accelerator, 'win32')).toBe(false);
+    expect(looksLikeAccelerator(accelerator, 'linux')).toBe(false);
+  });
+
+  it('accepts custom combinations where the keys do not collide with the policy', () => {
+    expect(looksLikeAccelerator('Control+Alt+2', 'darwin')).toBe(true);
+    expect(looksLikeAccelerator('CommandOrControl+F9', 'darwin')).toBe(true);
+    expect(looksLikeAccelerator('Control+Shift+1', 'win32')).toBe(true);
+    expect(looksLikeAccelerator('CommandOrControl+F9', 'win32')).toBe(true);
+    expect(looksLikeAccelerator('Alt+F24', 'linux')).toBe(true);
+    expect(looksLikeAccelerator('Alt+Shift+F9', 'linux')).toBe(true);
   });
 
   it('rejects a bare key: that is not a shortcut but a broken keyboard', () => {
-    expect(looksLikeAccelerator('W')).toBe(false);
-    expect(looksLikeAccelerator('F9')).toBe(false);
+    expect(looksLikeAccelerator('W', 'darwin')).toBe(false);
+    expect(looksLikeAccelerator('F9', 'darwin')).toBe(false);
   });
 
   it('rejects Super, so a stored one falls back to the platform default', () => {
-    expect(looksLikeAccelerator('Super+W')).toBe(false);
-    expect(looksLikeAccelerator('Control+Super+W')).toBe(false);
-    expect(looksLikeAccelerator('Meta+W')).toBe(false);
+    expect(looksLikeAccelerator('Super+W', 'darwin')).toBe(false);
+    expect(looksLikeAccelerator('Control+Super+W', 'win32')).toBe(false);
+    expect(looksLikeAccelerator('Meta+W', 'linux')).toBe(false);
   });
 
   it('rejects the things a hand-edited settings file produces', () => {
-    expect(looksLikeAccelerator('')).toBe(false);
-    expect(looksLikeAccelerator('   ')).toBe(false);
-    expect(looksLikeAccelerator('Control+')).toBe(false);
-    expect(looksLikeAccelerator('+W')).toBe(false);
-    expect(looksLikeAccelerator('Control++W')).toBe(false);
-    expect(looksLikeAccelerator('Shift+Shift+W')).toBe(false);
-    expect(looksLikeAccelerator('Control+Nope')).toBe(false);
-    expect(looksLikeAccelerator('Control+F99')).toBe(false);
-    expect(looksLikeAccelerator(`Control+${'W'.repeat(200)}`)).toBe(false);
-    expect(looksLikeAccelerator(null)).toBe(false);
-    expect(looksLikeAccelerator(42)).toBe(false);
-    expect(looksLikeAccelerator({ accelerator: 'Control+W' })).toBe(false);
+    for (const value of [
+      '', '   ', 'Control+', '+W', 'Control++W', 'Shift+Shift+W', 'Cmd+CmdOrCtrl+F9',
+      'Control+Nope', 'Control+F99', `Control+${'W'.repeat(200)}`, null, 42,
+      { accelerator: 'Control+W' }
+    ]) {
+      expect(looksLikeAccelerator(value, 'darwin'), String(value)).toBe(false);
+    }
   });
 });
 

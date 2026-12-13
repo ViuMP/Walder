@@ -280,6 +280,7 @@ export const en = {
   'valid.unknownService': 'Unknown service.',
   'valid.notLayout': 'Not a card layout.',
   'valid.shortcut': 'Use modifiers and one key, for example Alt+Shift+W.',
+  'valid.shortcutConflict': 'This combination would interfere with typing or a standard keyboard shortcut. Choose another combination.',
   'valid.creditPrice': 'Enter an amount above 0 and a three-letter currency code.',
 
   // src/main/settings.ts (why a setting is read-only right now)

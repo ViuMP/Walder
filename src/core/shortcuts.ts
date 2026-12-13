@@ -1,34 +1,19 @@
 /**
  * The keyboard shortcut that hides and un-hides Walder: which combinations are
- * offered, what they are called on screen, and whether a stored one is usable.
+ * offered, what they are called on screen, and what the app may bind globally.
  *
- * Pure and Electron-free, so the whole vetted table and every label is pinned by
- * unit tests. `main/shortcut.ts` is the half that talks to `globalShortcut`.
+ * Pure and Electron-free, with unit tests for presets, labels and validation.
+ * `main/shortcut.ts` talks to `globalShortcut`.
  *
- * ## Why a fixed list rather than a recorder
+ * Settings accepts custom combinations. A global shortcut can swallow ordinary
+ * typing or an app or system shortcut, so the owner chose to refuse those
+ * combinations (2026-12-13). The same rule covers edits, saved values and
+ * registration. Keep the existing presets, including the Shift+function-key
+ * presets and the two Alt+Shift choices with their keyboard-layout caveat.
  *
- * The owner chose presets (2026-09-09). A "press the keys you want" window is
- * the obvious design and the wrong one here: Walder has no window to put it in,
- * and — worse — nothing in Electron can tell whether a combination is already
- * taken by another app, by the OS, or by the keyboard layout. A recorder would
- * happily accept `Cmd+Q` or a combination that types `@` on a Danish keyboard,
- * and the owner would have no way to tell "the shortcut is broken" from "Walder
- * is broken". A short list of combinations somebody has actually checked is
- * worth more than an unlimited one nobody has.
- *
- * ## The rules the list obeys
- *
- * Each preset carries a `darwin` accelerator *and* an `other` one, because
- * `Command` does not exist off macOS and `Control+Alt` is `AltGr` on the Danish
- * layout the owner uses — so a single string per preset would eventually be sent
- * to the platform it is wrong for. Two absolute exclusions:
- *
- *  - **No `Super`/`Win` anywhere.** Electron documents the modifier and
- *    `globalShortcut.register` does not honour it on Windows (electron#9206,
- *    #4319, #45676): it returns `false`, or fails with "conversion failure from
- *    Super". That is what ruled out the owner's original `Ctrl+Win+W`.
- *  - **No `Control+Alt+…` off macOS.** It *is* `AltGr` on a Danish keyboard, so
- *    the shortcut would fire while the owner typed `@`, `£`, `{`, `}` or `€`.
+ * Super/Win remains excluded: Electron cannot reliably register it
+ * (electron#9206, #4319, #45676). Off macOS, Ctrl+Alt can act as AltGr on layouts
+ * such as Danish, where it types characters like `@` and `€`.
  *
  * ## The defaults (the owner's decision, 2026-09-09)
  *
@@ -176,9 +161,8 @@ const DARWIN_GLYPH_ORDER: readonly string[] = ['⌃', '⌥', '⇧', '⌘'];
 /**
  * Named keys an accelerator may end with, beyond a single character.
  *
- * A closed list, because this doubles as the validator for a stored value (see
- * `looksLikeAccelerator`) and a typo that reaches `globalShortcut.register`
- * throws. Deliberately excludes `Super` — see the header.
+ * `hideShortcutProblem` uses this list to reject unknown key names before
+ * Electron tries to register them.
  */
 const NAMED_KEYS: readonly string[] = [
   'space',
@@ -198,9 +182,9 @@ const NAMED_KEYS: readonly string[] = [
   'pagedown',
   'escape',
   'esc',
-  'plus',
-  ...Array.from({ length: 24 }, (_unused, index) => `f${index + 1}`)
+  'plus'
 ];
+const FUNCTION_KEYS = Array.from({ length: 24 }, (_unused, index) => `f${index + 1}`);
 
 /** How the key at the end of an accelerator is printed. */
 function keyLabel(token: string): string {
@@ -241,41 +225,72 @@ export function shortcutLabel(accelerator: string, platform: string): string {
 /** Longest accelerator worth considering. Well past `Control+Alt+Shift+F12`. */
 const MAX_ACCELERATOR_LENGTH = 64;
 
+// Written with normalized modifiers in alphabetical order.
+const RESERVED_SHORTCUTS = ['Alt+F4', 'Alt+Shift+Tab'];
+const RESERVED_DARWIN_SHORTCUTS = [
+  'Alt+Cmd+Escape', // Force Quit
+  'Alt+Cmd+Shift+Q', // Log out immediately
+  'Cmd+Shift+Q', // Log out
+  'Cmd+Ctrl+Q', // Lock screen
+  'Cmd+Ctrl+F', // Toggle fullscreen
+  'Cmd+Ctrl+Space', // Emoji and symbols
+  'Cmd+Shift+Tab', // Switch apps in reverse
+  'Cmd+Shift+3', 'Cmd+Shift+4', 'Cmd+Shift+5' // Screenshots and recording
+];
+const RESERVED_OTHER_SHORTCUTS = [
+  'Ctrl+F4', // Close tab or document
+  'Ctrl+Shift+C', 'Ctrl+Shift+V', // Terminal copy and paste
+  'Ctrl+Shift+Escape' // Task Manager
+];
+
 /**
- * Could this string be handed to `globalShortcut.register`?
+ * Why Walder cannot bind this accelerator, or null if it can try.
  *
  * The settings file is user-writable and `clearInvalidConfig` wipes *everything*
  * on a schema failure, so the shortcut is deliberately unconstrained in the
  * JSON schema and validated here instead — a hand-mangled shortcut must cost
  * the owner his shortcut, not his position memory and his coat choice. See
  * `readHideShortcut` in `store.ts`.
- *
- * `Super`, `Win` and `Meta` are rejected along with the nonsense: they are
- * broken in Electron on Windows, so a stored one would register nothing and the
- * owner would be left with no shortcut and no explanation. Falling back to the
- * platform default is the better answer.
  */
-export function looksLikeAccelerator(value: unknown): boolean {
-  if (typeof value !== 'string') return false;
+export function hideShortcutProblem(value: unknown, platform: string): 'invalid' | 'conflict' | null {
+  if (typeof value !== 'string') return 'invalid';
   const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed.length > MAX_ACCELERATOR_LENGTH) return false;
+  if (trimmed.length === 0 || trimmed.length > MAX_ACCELERATOR_LENGTH) return 'invalid';
 
-  const tokens = trimmed.split('+');
-  if (tokens.length < 1) return false;
-  if (tokens.some((token) => token.trim().length === 0)) return false;
+  const tokens = trimmed.toLowerCase().split('+').map((token) => token.trim());
+  const last = tokens.pop() ?? '';
+  const key = last === 'esc' ? 'escape' : last;
+  const alphanumeric = /^[a-z0-9]$/.test(key);
+  const functionKey = FUNCTION_KEYS.includes(key);
+  if (!alphanumeric && !functionKey && !NAMED_KEYS.includes(key)) return 'invalid';
 
-  const key = (tokens[tokens.length - 1] as string).trim().toLowerCase();
-  const modifiers = tokens.slice(0, -1).map((token) => token.trim().toLowerCase());
+  const mac = isDarwin(platform);
+  const primary = mac ? 'Cmd' : 'Ctrl';
+  if (tokens.length === 0 || tokens.some((token) => !Object.hasOwn(MODIFIER_WORDS, token))) return 'invalid';
+  const modifiers = tokens.map((token) =>
+    token === 'commandorcontrol' || token === 'cmdorctrl' ? primary : MODIFIER_WORDS[token]
+  );
+  // Command has no effect off macOS. Reject it and repeated aliases so neither
+  // can disguise a combination with fewer modifiers.
+  if ((!mac && modifiers.includes('Cmd')) || new Set(modifiers).size !== modifiers.length) return 'invalid';
 
-  // A bare key with no modifier would swallow that key everywhere on the
-  // machine, which is not a shortcut but a fault.
-  if (modifiers.length === 0) return false;
-  if (modifiers.some((token) => MODIFIER_WORDS[token] === undefined)) return false;
-  // No repeats: `Shift+Shift+W` is not something to hand to the OS.
-  if (new Set(modifiers).size !== modifiers.length) return false;
+  const combination = [...modifiers.sort(), keyLabel(key)].join('+');
+  if (modifiers.length === 1) {
+    if (!functionKey) return 'conflict';
+    if (modifiers[0] === 'Shift' && !SHORTCUT_PRESETS.some((preset) =>
+      presetAccelerator(preset, platform) === combination
+    )) return 'conflict';
+  }
+  if (!mac && modifiers.includes('Ctrl') && modifiers.includes('Alt')) return 'conflict';
 
-  if (key.length === 1) return /^[a-z0-9]$/.test(key);
-  return NAMED_KEYS.includes(key);
+  const reserved = mac ? RESERVED_DARWIN_SHORTCUTS : RESERVED_OTHER_SHORTCUTS;
+  if (combination === `${primary}+Shift+Z` || RESERVED_SHORTCUTS.includes(combination) ||
+      reserved.includes(combination)) return 'conflict';
+  return null;
+}
+
+export function looksLikeAccelerator(value: unknown, platform: string): boolean {
+  return hideShortcutProblem(value, platform) === null;
 }
 
 /**

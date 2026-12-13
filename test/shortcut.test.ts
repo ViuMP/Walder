@@ -89,10 +89,10 @@ describe('createShortcutBinder', () => {
     expect(binder.status()).toBe('unregistered');
     expect(binder.current()).toBeNull();
 
-    expect(binder.apply('Control+Command+W')).toBe('registered');
-    expect(registered).toEqual(['Control+Command+W']);
+    expect(binder.apply('Alt+Shift+W')).toBe('registered');
+    expect(registered).toEqual(['Alt+Shift+W']);
     expect(binder.status()).toBe('registered');
-    expect(binder.current()).toBe('Control+Command+W');
+    expect(binder.current()).toBe('Alt+Shift+W');
   });
 
   it('calls back when the keys are pressed', () => {
@@ -113,7 +113,7 @@ describe('createShortcutBinder', () => {
     // The whole point: quitting that app makes the shortcut work again, and the
     // menu explains the situation in the meantime.
     const { binder } = binderWith([false]);
-    expect(binder.apply('Control+Command+W')).toBe('in-use');
+    expect(binder.apply('Alt+Shift+W')).toBe('in-use');
     expect(binder.status()).toBe('in-use');
     // Nothing is held, so `dispose` has nothing to release.
     expect(binder.current()).toBeNull();
@@ -129,6 +129,12 @@ describe('createShortcutBinder', () => {
     expect(registered).toEqual([]);
   });
 
+  it('does not ask Electron to register a shortcut that would take over copy', () => {
+    const { binder, registered } = binderWith([]);
+    expect(binder.apply('CommandOrControl+C')).toBe('invalid');
+    expect(registered).toEqual([]);
+  });
+
   it('survives a register that throws', () => {
     const { binder } = binderWith(['throw']);
     expect(binder.apply('Control+Shift+F12')).toBe('invalid');
@@ -138,10 +144,10 @@ describe('createShortcutBinder', () => {
 
   it('releases the previous accelerator before registering the next', () => {
     const { binder, registered, unregistered } = binderWith([true, true]);
-    binder.apply('Control+Command+W');
+    binder.apply('Alt+Shift+W');
     binder.apply('Shift+F9');
-    expect(unregistered).toEqual(['Control+Command+W']);
-    expect(registered).toEqual(['Control+Command+W', 'Shift+F9']);
+    expect(unregistered).toEqual(['Alt+Shift+W']);
+    expect(registered).toEqual(['Alt+Shift+W', 'Shift+F9']);
     expect(binder.current()).toBe('Shift+F9');
   });
 
@@ -181,9 +187,9 @@ describe('createShortcutBinder', () => {
 
   it('falls back to globalShortcut when nothing is injected', () => {
     const binder = createShortcutBinder({ onToggle: () => {} });
-    expect(binder.apply('Control+Command+W')).toBe('registered');
-    expect(host.registered).toEqual(['Control+Command+W']);
+    expect(binder.apply('Alt+Shift+W')).toBe('registered');
+    expect(host.registered).toEqual(['Alt+Shift+W']);
     binder.dispose();
-    expect(host.unregistered).toEqual(['Control+Command+W']);
+    expect(host.unregistered).toEqual(['Alt+Shift+W']);
   });
 });

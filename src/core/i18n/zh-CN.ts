@@ -251,6 +251,7 @@ export const zhCN = {
   'valid.unknownService': '未知服务。',
   'valid.notLayout': '不是有效的卡片布局。',
   'valid.shortcut': '请使用修饰键加一个按键，例如 Alt+Shift+W。',
+  'valid.shortcutConflict': '此组合键可能影响正常输入或干扰常用快捷键。请选择其他组合键。',
   'valid.creditPrice': '请输入大于 0 的金额和三个字母的货币代码。',
 
   'lock.launchAtLogin': '只有已安装的应用才能在登录时启动。',

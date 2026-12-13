@@ -252,6 +252,7 @@ export const da = {
   'valid.unknownService': 'Ukendt tjeneste.',
   'valid.notLayout': 'Ikke et kortlayout.',
   'valid.shortcut': 'Brug modifikatortaster og én tast, for eksempel Alt+Shift+W.',
+  'valid.shortcutConflict': 'Denne tastekombination kan forstyrre indtastning eller en almindelig tastaturgenvej. Vælg en anden kombination.',
   'valid.creditPrice': 'Angiv et beløb over 0 og en valutakode på tre bogstaver.',
 
   'lock.launchAtLogin': 'Kun den installerede app kan starte ved login.',

@@ -4,6 +4,10 @@ Every Walder release, newest first; each entry is identical to its file in [`doc
 
 <!-- NEXT RELEASE -->
 
+## Unreleased
+
+- **Hide when idle shortcut** falls back to the platform default at startup if a saved combination is now refused, including Command shortcuts on Windows or Linux and Ctrl+Alt shortcuts on those platforms, where Ctrl+Alt can act as AltGr. Choose another combination in **Visibility ▸ Shortcut**.
+
 ## v0.4.1: a fix for being logged out on macos
 
 2026-11-29
