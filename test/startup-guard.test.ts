@@ -93,4 +93,8 @@ describe('main/index.ts', () => {
     expect(source).toMatch(/startFileLog\(\);\s+runStartup\(afterReady, \{/);
     expect(source).toContain('exit: (code) => app.exit(code)');
   });
+
+  it('sends a broken sprite sheet through the same path (rethrows, no silent exit)', () => {
+    expect(source).toMatch(/warn\('sprite sheet failed validation:', error\);\n\s+throw error;/);
+  });
 });

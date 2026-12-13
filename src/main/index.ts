@@ -1877,7 +1877,9 @@ if (!gotTheLock) {
       showErrorBox: (title, body) => dialog.showErrorBox(title, body),
       // Exit, not quit: no `before-quit` teardown on half-built state.
       exit: (code) => app.exit(code),
-      logPath: logPath === undefined ? undefined : withTilde(logPath, homedir())
+      // The full path, as the tray's Reveal log file uses: the box stays on this
+      // machine, and `~\AppData\…` would not open in Explorer.
+      logPath
     });
   });
 
