@@ -831,6 +831,7 @@ describe('claude-web', () => {
         expect(provider.lastCheck?.()).toEqual({
           loggedIn: false,
           failed: false,
+          rateLimited: false,
           detail: 'HTTP 401',
           at: 1_700_000_000_000
         });

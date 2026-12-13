@@ -315,13 +315,12 @@ export function createChatGptWebProvider(deps: ChatGptWebDeps): UsageProvider {
 
       if (response.status === 200 && classifyHttp(response) === null) {
         if (parseSession(parseJson(response.body)) !== null) return remember(true, '');
-      } else if (
-        response.status === 401 ||
-        response.status === 403 ||
-        classifyHttp(response) === 'rate-limited'
-      ) {
-        // A 429 too (audit P5): a second request would double the traffic to a
-        // host that has just asked for less.
+      } else if (classifyHttp(response) === 'rate-limited') {
+        // No fallback after a 429 (audit P5): a second request would double the
+        // traffic to a host that has just asked for less. Recorded as a failed
+        // check, not a logout: a 429 says nothing about the session.
+        return remember(false, `HTTP ${response.status}`, true, true);
+      } else if (response.status === 401 || response.status === 403) {
         return remember(false, `HTTP ${response.status}`);
       }
       const reason =

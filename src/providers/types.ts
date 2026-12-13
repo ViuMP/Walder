@@ -272,14 +272,14 @@ export async function hasCredentials(read: () => Promise<unknown>): Promise<bool
  * `return remember(…)`.
  */
 export function authMemory(clock: () => number): {
-  remember(loggedIn: boolean, detail: string, failed?: boolean): boolean;
+  remember(loggedIn: boolean, detail: string, failed?: boolean, rateLimited?: boolean): boolean;
   lastCheck(): AuthCheck | null;
   forgetCheck(): void;
 } {
   let checked: AuthCheck | null = null;
   return {
-    remember(loggedIn, detail, failed = false) {
-      checked = authCheck(loggedIn, detail, clock(), failed);
+    remember(loggedIn, detail, failed = false, rateLimited = false) {
+      checked = authCheck(loggedIn, detail, clock(), failed, rateLimited);
       return loggedIn;
     },
     lastCheck: () => checked,

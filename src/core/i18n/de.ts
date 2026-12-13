@@ -341,6 +341,7 @@ export const de = {
   'lastCheck.loggedIn': 'Angemeldet (geprüft {at})',
   'lastCheck.notLoggedIn': 'Nicht angemeldet (geprüft {at})',
   'lastCheck.notLoggedInDetail': 'Nicht angemeldet — letzte Prüfung: {detail} ({at})',
+  'lastCheck.rateLimited': 'Zu viele Anfragen, neuer Versuch später (geprüft {at})',
 
   'serviceStatus.ok': 'Verbunden',
   'serviceStatus.authNeeded': 'Anmelden',

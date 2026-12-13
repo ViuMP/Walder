@@ -333,6 +333,7 @@ export const zhCN = {
   'lastCheck.loggedIn': '已登录（{at} 检查）',
   'lastCheck.notLoggedIn': '未登录（{at} 检查）',
   'lastCheck.notLoggedInDetail': '未登录 — 上次检查：{detail}（{at}）',
+  'lastCheck.rateLimited': '请求受限，稍后重试（{at} 检查）',
 
   'serviceStatus.ok': '已连接',
   'serviceStatus.authNeeded': '需要登录',
