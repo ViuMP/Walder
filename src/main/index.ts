@@ -48,7 +48,7 @@ import {
 import { createOverlay, type Overlay } from './overlay-window';
 import { isDialogOpen, raiseOpenDialog, showMessageBoxWithoutBlocking } from './dialog-host';
 import { createFocusReturn, execForStdout, type FocusReturn } from './focus-return';
-import { hookQuestion } from './hook-question';
+import { hookDialogLock, hookOfferDue, hookQuestion } from './hook-question';
 import { createHoverPanel, type HoverPanel } from './hover-panel';
 import { createSettings, standardEffects, type Settings } from './settings';
 import { createSettingsWindow, type SettingsWindow } from './settings-window';
@@ -368,7 +368,9 @@ function refreshLoginChecks(snapshot: UsageSnapshot): void {
  * (Mac QA 2026-11-20). Read from the file, so a refused or unreadable one (an
  * outcome, not a throw) withdraws nothing. On a first launch that notice is
  * beat 3 of the introduction, the last entry in `intro`, so taking it down
- * leaves no beat waiting on the pet it replaces.
+ * leaves no beat waiting on the pet it replaces. Taken down while still queued
+ * behind a bark, it releases the offer that waited for it, and the offer reads
+ * the file again and stands down (`offerHooksOnFirstLaunch`).
  */
 function withdrawHookNotices(tool: 'claude' | 'codex'): void {
   behaviour?.withdrawNotices(hookNoticesAnsweredBy(tool, hookStatus()[tool]));
@@ -784,11 +786,19 @@ function hookStatus(): HookInstallStatuses {
  * answered and, if the answer was yes, the write and its report dialog done
  * too. That is what lets `checkHookInstall` ask about one tool at a time
  * instead of stacking two modals. Every path resolves: an offer that is not due
- * (already made, no config directory, no store) resolves immediately, and the
- * write reports its own failures rather than rejecting.
+ * (already made, no config directory, no store, hooks already installed)
+ * resolves without a dialog, and the write reports its own failures rather
+ * than rejecting.
  *
- * **Not unit-tested, and deliberately so.** Everything it decides is Electron:
- * the dialog, the tray-owned `store` module singleton, and
+ * **Asked at the moment it opens, not at launch** (2026-12-14). A tray hook
+ * dialog already up is waited out rather than colliding with it (the offer used
+ * to be dropped then, for good), and then the hook file is read again: that
+ * dialog, a hand edit or another copy may have installed the hooks meanwhile.
+ * Both before the flag, so a skipped offer is not recorded as made.
+ * `hookOfferDue` is tested in `hook-question.test.ts`.
+ *
+ * **The rest is not unit-tested, and deliberately so.** Everything else it
+ * decides is Electron: the dialog, the tray-owned `store` module singleton, and
  * `existsSync` against the real `~/.claude` and `$CODEX_HOME`. Testing it would
  * mean mocking `index.ts`'s whole module graph — the app's entry point, which
  * builds windows at import time — for one `.then`. The ordering it exists for
@@ -803,8 +813,13 @@ async function offerHooksOnFirstLaunch(tool: 'claude' | 'codex'): Promise<void> 
   const home = tool === 'claude' ? dirname(claudeSettingsPath()) : codexHome();
   if (!existsSync(home)) return;
 
+  if (store.get('hooksOffered')?.[tool] === true) return;
+  if (!(await hookOfferDue(oneHookDialogAtATime, () => hookStatus()[tool]))) {
+    vlog(`not offering the ${tool} hook install: already installed for this port`);
+    return;
+  }
+  // Read after the wait: the store may have changed while a dialog was up.
   const offered = store.get('hooksOffered');
-  if (offered?.[tool] === true) return;
   try {
     store.set('hooksOffered', { ...offered, [tool]: true });
   } catch (error) {
@@ -881,7 +896,7 @@ async function applyClaudeHooks(remove: boolean, offer = false): Promise<void> {
       (offer ? t('hooks.offerLater', { tool: 'Claude Code' }) : '')
   });
 
-  await oneHookDialogAtATime(`${action}-hooks`, async () => {
+  await oneHookDialogAtATime.run(`${action}-hooks`, async () => {
     const { response } = await showMessageBoxWithoutBlocking(question);
     if (response === 0) {
       await writeClaudeHooks(remove, action);
@@ -893,44 +908,20 @@ async function applyClaudeHooks(remove: boolean, offer = false): Promise<void> {
 }
 
 /**
- * Is a hook question (or the report that follows it) on screen right now?
- *
- * The rule `showMessageBoxSync` used to enforce by stopping the world — see
- * `applyClaudeHooks`. A boolean, not a queue: the request that finds it set is
- * a second click on a menu whose first click is still being answered, or the
+ * One hook question (and the report that follows it) on screen at a time — the
+ * rule `showMessageBoxSync` used to enforce by stopping the world, see
+ * `applyClaudeHooks`. A tray request that finds one up is not queued: it is a
+ * second click on a menu whose first click is still being answered, or the
  * tray asked while the launch offer is up, and in both cases the question the
- * owner wanted is the one already in front of him. Queueing it would ask him
- * the same thing twice in a row.
+ * owner wanted is the one already in front of him. The launch offer waits
+ * instead (`idle`, through `hookOfferDue`). See `hookDialogLock`.
  */
-let hookDialogUp = false;
-
-/**
- * Run one hook confirmation-and-write, unless another is already up.
- *
- * Cleared in `finally`, though neither caller rejects, so a throw that one day
- * gets past them cannot leave every hook menu item dead until a relaunch.
- *
- * ponytail: a launch offer that finds a tray dialog up is dropped, and its
- * `hooksOffered` flag is already written, so it is never re-asked. It needs a
- * click on the tray in the half-second before the dog paints, and the tray
- * item it collided with is the same question. A queue for the offer path
- * alone is the upgrade if that ever turns out to matter.
- */
-async function oneHookDialogAtATime(what: string, run: () => Promise<void>): Promise<void> {
-  if (hookDialogUp) {
-    // The question already up is the one he wanted: bring it forward rather
-    // than answer the click with nothing on screen (re-check g, 2026-11-19).
-    const raised = raiseOpenDialog();
-    vlog(`${what}: a hook dialog is already open; ${raised ? 'brought it forward' : 'not opening another'}`);
-    return;
-  }
-  hookDialogUp = true;
-  try {
-    await run();
-  } finally {
-    hookDialogUp = false;
-  }
-}
+const oneHookDialogAtATime = hookDialogLock((what) => {
+  // The question already up is the one he wanted: bring it forward rather
+  // than answer the click with nothing on screen (re-check g, 2026-11-19).
+  const raised = raiseOpenDialog();
+  vlog(`${what}: a hook dialog is already open; ${raised ? 'brought it forward' : 'not opening another'}`);
+});
 
 /**
  * The half of `applyClaudeHooks` that happens once the owner has said yes: the
@@ -1023,7 +1014,7 @@ async function applyCodexHooks(remove: boolean, offer = false): Promise<void> {
 
   // Non-blocking and one at a time, on both paths, for the reasons on
   // `applyClaudeHooks`.
-  await oneHookDialogAtATime(`${action}-codex-hooks`, async () => {
+  await oneHookDialogAtATime.run(`${action}-codex-hooks`, async () => {
     const { response } = await showMessageBoxWithoutBlocking(question);
     if (response === 0) {
       await writeCodexHooks(remove, action);
