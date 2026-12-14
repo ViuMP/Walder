@@ -81,20 +81,6 @@
         color: var(--ink);
       }
 
-      /*
-       * Three card sizes, one stylesheet.
-       *
-       * `#card[data-size]` is written by the painter from the model's own
-       * `size` (see `paint` in `panel.ts`), and everything that differs between
-       * the layouts *visually* — how much padding, how much air between rows,
-       * how big the row text is — is these three variable blocks. What differs
-       * in *content* is not here at all: which lines exist is decided in
-       * `core/card-layout.ts`, where it can be tested.
-       *
-       * Medium and Small are tighter as well as narrower on purpose. A card
-       * with fewer lines but the same 12 px padding does not read as compact,
-       * it reads as a card with something missing.
-       */
     </style>
   </head>
   <body>

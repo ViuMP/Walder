@@ -88,7 +88,6 @@ export const es = {
   'services.gemini.title': 'GEMINI',
   'services.gemini.noLogin': 'Antigravity no está abierto — ábrelo para leer los límites de Gemini',
 
-  'shortcuts.caveatAccents': 'puede chocar con la escritura de acentos',
 
   'tray.large': 'Grande',
   'tray.medium': 'Mediano',

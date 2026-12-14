@@ -1,9 +1,10 @@
 /**
  * The tray / menu-bar icon — the app's only user interface.
  *
- * Walder has no dock icon, no window chrome and no settings dialog, so this menu
- * is the whole of it: size, colour, launch at login, the two escape hatches
- * (reset position, force interactive), and Quit. It is also what the dog's own
+ * Walder has no dock icon and no window chrome. This menu holds what is needed
+ * without a window (usage, size, hide when idle, hooks, accounts, reset position,
+ * report a bug, Quit) and opens the Walder window, where every other setting
+ * lives (2026-11-17). It is also what the dog's own
  * right-click opens (via `menu:open`), which is why the `Tray` handle is kept and
  * the menu is rebuilt on every change — `Menu` items cache their checked state at
  * build time, so radio and checkbox marks would go stale otherwise.

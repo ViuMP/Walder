@@ -10,7 +10,6 @@ import {
   looksLikeAccelerator,
   presetAccelerator,
   shortcutLabel,
-  shortcutPresetsFor,
   shortcutStatusLine
 } from '../src/core/shortcuts';
 
@@ -40,7 +39,7 @@ describe('the defaults (the owner decided these on 2026-09-09)', () => {
 
   it('offers the platform default as the first preset', () => {
     for (const platform of PLATFORMS) {
-      const first = shortcutPresetsFor(platform)[0];
+      const first = SHORTCUT_PRESETS[0];
       expect(first).toBeDefined();
       expect(presetAccelerator(first as never, platform)).toBe(defaultHideShortcut(platform));
     }
@@ -76,26 +75,6 @@ describe('the preset table', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('shows no accelerator twice in the menu', () => {
-    // On Windows the default preset and the explicit Alt+Shift+W one are the
-    // same keys; two radio items carrying one accelerator would both show a dot.
-    for (const platform of PLATFORMS) {
-      const offered = shortcutPresetsFor(platform).map((preset) =>
-        presetAccelerator(preset, platform)
-      );
-      expect(new Set(offered).size).toBe(offered.length);
-    }
-    expect(shortcutPresetsFor('darwin')).toHaveLength(SHORTCUT_PRESETS.length);
-    expect(shortcutPresetsFor('win32').length).toBeLessThan(SHORTCUT_PRESETS.length);
-  });
-
-  it('labels the two risky presets and leaves the safe ones clean', () => {
-    const byId = new Map(SHORTCUT_PRESETS.map((preset) => [preset.id, preset]));
-    expect(byId.get('alt-shift-w')?.caveat).toBeDefined();
-    expect(byId.get('alt-shift-h')?.caveat).toBeDefined();
-    expect(byId.get('shift-f9')?.caveat).toBeUndefined();
-    expect(byId.get('ctrl-shift-f12')?.caveat).toBeUndefined();
-  });
 });
 
 describe('shortcutLabel', () => {
