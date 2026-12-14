@@ -23,12 +23,14 @@
 import { app } from 'electron';
 import { readFileSync } from 'node:fs';
 import { walderStorePath } from './store-path';
+import { withoutBom } from '../core/bom';
 import { setLanguage } from '../core/strings';
 import { resolveLanguage } from '../core/i18n';
 
 let stored: unknown;
 try {
-  stored = (JSON.parse(readFileSync(walderStorePath(), 'utf8')) as { language?: unknown }).language;
+  // The store strips a byte-order mark, so this must too, or one launch is in the system language.
+  stored = (JSON.parse(withoutBom(readFileSync(walderStorePath(), 'utf8'))) as { language?: unknown }).language;
 } catch {
   // First run, or a file the store will repair: System.
 }
