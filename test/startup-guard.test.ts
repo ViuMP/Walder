@@ -85,8 +85,10 @@ describe('runStartup', () => {
 
 describe('main/index.ts', () => {
   // `index.ts` cannot run under node (it is the Electron entry), so its wiring
-  // is read from the source, as `test/language-boot.test.ts` does.
-  const source = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  // is read from the source, as `test/language-boot.test.ts` does. CRLF is
+  // folded to LF: a Windows checkout (core.autocrlf) has CRLF, and the slices
+  // below look for "\n}\n".
+  const source = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
   it('runs everything after the log file, start() included, under runStartup with app.exit', () => {
     const afterReady = source.slice(source.indexOf('function afterReady()'), source.indexOf('runStartup(afterReady'));
