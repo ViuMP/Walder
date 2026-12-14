@@ -122,6 +122,8 @@ describe('main/index.ts', () => {
       /function recordHookOffer\(tool: 'claude' \| 'codex'\): void \{\s*if \(store === null\) return;\s*try \{\s*store\.set\('hooksOffered', \{ \.\.\.store\.get\('hooksOffered'\), \[tool\]: true \}\);/
     );
     expect(source.match(/recordHookOffer\('/g)).toHaveLength(2);
+    // The definition and those two calls: no third caller, not even with a variable.
+    expect(source.match(/recordHookOffer\(/g)).toHaveLength(3);
     // First thing inside `run`, so a click that found another dialog up records
     // nothing, and never for Remove. Each box names its own tool.
     const box = (what: string, tool: string): RegExp =>
