@@ -107,11 +107,19 @@ export async function resolveHookPort(storePath?: string): Promise<number> {
     return DEFAULT_HOOK_PORT;
   }
   if (!isRecord(parsed)) return DEFAULT_HOOK_PORT;
-  return (
-    validPort(parsed['hookPortActual']) ??
-    validPort(parsed['hookPort']) ??
-    DEFAULT_HOOK_PORT
-  );
+  return hookInstallPort(parsed['hookPortActual'], parsed['hookPort']);
+}
+
+/**
+ * The port rule `resolveHookPort` describes, on values already read: the
+ * bound port (`hookPortActual`), else the preferred one (`hookPort`), else
+ * `DEFAULT_HOOK_PORT`, each taken only if it is a port the server could have
+ * bound. Shared by the command-line installer and the app's own Install, so
+ * the two cannot drift apart; split out of `index.ts`, which no test can
+ * import (row 41).
+ */
+export function hookInstallPort(actual: unknown, preferred: unknown): number {
+  return validPort(actual) ?? validPort(preferred) ?? DEFAULT_HOOK_PORT;
 }
 
 /**

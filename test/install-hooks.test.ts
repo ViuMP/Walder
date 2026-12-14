@@ -24,6 +24,7 @@ import {
   applyHooks,
   claudeSettingsPath,
   hookCommand,
+  hookInstallPort,
   installedHookPort,
   installedHooksOutdated,
   mergeHooks,
@@ -157,6 +158,25 @@ describe('hookCommand', () => {
  * assumed the default wrote a hook pointing at a port nothing was listening on —
  * a hook that looks installed and does nothing.
  */
+/**
+ * The same rule on values already read: what the app's own Install passes,
+ * from its store, and what `resolveHookPort` passes from the file. Split out
+ * of `index.ts` so the app's half has a test at all (row 41).
+ */
+describe('hookInstallPort', () => {
+  it('prefers the bound port, then the preferred one, then the default', () => {
+    expect(hookInstallPort(47_813, 47_811)).toBe(47_813);
+    expect(hookInstallPort(null, 47_900)).toBe(47_900);
+    expect(hookInstallPort(undefined, undefined)).toBe(DEFAULT_HOOK_PORT);
+  });
+
+  it('skips a value no server could have bound', () => {
+    expect(hookInstallPort(80, 47_900)).toBe(47_900);
+    expect(hookInstallPort(70_000, 1.5)).toBe(DEFAULT_HOOK_PORT);
+    expect(hookInstallPort('47813', null)).toBe(DEFAULT_HOOK_PORT);
+  });
+});
+
 describe('resolveHookPort', () => {
   async function tempStore(contents?: string): Promise<string> {
     const dir = await mkdtemp(join(tmpdir(), 'walder-store-'));
