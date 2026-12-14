@@ -28,7 +28,7 @@ describe('main language boot', () => {
     expect(importsOf('main/index.ts')[0]).toBe('./language-boot');
   });
 
-  it('imports only electron, node built-ins, store-path, core/strings and core/i18n', () => {
+  it('imports only electron, node built-ins, store-path, core/bom, core/strings and core/i18n', () => {
     expect(importsOf('main/language-boot.ts')).toEqual([
       'electron',
       'node:fs',
