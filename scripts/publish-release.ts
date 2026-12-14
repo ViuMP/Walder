@@ -31,7 +31,19 @@
  * Walder has no auto-updater (an unsigned macOS app cannot usefully replace
  * itself — see `core/update-check.ts`), so publishing one would advertise an
  * update channel that does not work. The second is build diagnostics about the
- * machine it was built on and belongs in no public place at all.
+ * machine it was built on and belongs in no public place at all. Neither is
+ * an installer name `releaseAssets` takes, so neither can go up.
+ *
+ * **Only this build's installers go up (2026-12-14).** The name has to be one
+ * `electron-builder.yml` produces for this exact version, and the unpacked app
+ * beside it has to be that version, no newer than the installer, and packed
+ * from the same `out/` as the current build (`chooseInstallers`). A file named
+ * for this version that fails stops the run, naming why; other versions'
+ * installers are listed as not uploaded. A partial set is still a release.
+ * An installer built on another machine (the Windows CI artifact, a PC) has no
+ * build here to compare with, and a Windows host builds different `out/` bytes
+ * (CRLF line endings, other hashed asset names), so it goes up only when named
+ * with `-- --accept <file name>`; it must still be this version's exact name.
  *
  * **The handbook is required, not optional.** The releases repository's README
  * already tells people the full guide ships inside each release, so a release
@@ -59,6 +71,9 @@
  *   npm run release -- --clobber          # replace an existing release's files
  *   npm run release -- --dry-run          # print the gh commands and stop,
  *                                         # without asking GitHub anything
+ *   npm run release -- --accept Walder-1.0.0-win-x64.exe
+ *                                         # upload an installer built on another
+ *                                         # machine without the build check
  */
 import { execFileSync } from 'node:child_process';
 import {
@@ -68,46 +83,199 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { UPDATE_REPO } from '../src/core/update-check';
+import { asarEntries, asarFileBytes, asarPackageVersion } from './check-asar';
 import { flag } from './cli';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-
-/** Metadata electron-builder writes beside the installers. Never published. */
-export const NEVER_UPLOAD: readonly string[] = [
-  'latest-mac.yml',
-  'latest-linux.yml',
-  'latest.yml',
-  'builder-debug.yml',
-  'builder-effective-config.yaml'
-];
 
 /** Installer extensions worth publishing. */
 const INSTALLER_EXTENSIONS: readonly string[] = ['.dmg', '.exe'];
 
 /**
+ * Every installer a build makes, by the part of its name after the version,
+ * and where electron-builder leaves the unpacked app it was made from (the
+ * Intel app goes to `mac`, not `mac-x64`: see `electron-builder.yml`).
+ */
+export const UNPACKED_ASAR: Readonly<Record<string, readonly string[]>> = {
+  'mac-arm64.dmg': ['mac-arm64', 'Walder.app', 'Contents', 'Resources', 'app.asar'],
+  'mac-x64.dmg': ['mac', 'Walder.app', 'Contents', 'Resources', 'app.asar'],
+  'win-x64.exe': ['win-unpacked', 'resources', 'app.asar']
+};
+
+/**
  * The installers for `version` among `entries`, sorted.
  *
- * Matched on the `Walder-<version>-` prefix that `artifactName` in
- * `electron-builder.yml` produces, so a `release/` directory still holding last
- * version's `.dmg` cannot have it attached to this version's release — which
- * would be a download that installs the wrong build, and the least visible
- * possible mistake.
+ * Only the exact names `artifactName` in `electron-builder.yml` produces for
+ * this version. A prefix match let `Walder-1.0.0-rc.1-mac-arm64.dmg` or a
+ * hand-made `Walder-1.0.0-mac-arm64 copy.dmg` go up as 1.0.0, under a stable
+ * name of its own; and a `release/` directory still holding last version's
+ * `.dmg` cannot have it attached to this version's release — which would be a
+ * download that installs the wrong build, and the least visible possible
+ * mistake.
  *
  * Pure, so the rule is unit-tested rather than discovered during a release.
  */
 export function releaseAssets(entries: readonly string[], version: string): string[] {
-  const prefix = `Walder-${version}-`;
-  return entries
-    .filter((name) => !NEVER_UPLOAD.includes(name))
-    .filter((name) => name.startsWith(prefix))
+  const names = Object.keys(UNPACKED_ASAR).map((rest) => `Walder-${version}-${rest}`);
+  return entries.filter((name) => names.includes(name)).sort();
+}
+
+/**
+ * What the script knows about one installer on disk. `unpacked` is the app
+ * electron-builder unpacked beside it, or `null` when there is none.
+ */
+export interface InstallerFacts {
+  readonly mtimeMs: number;
+  readonly unpacked: {
+    /** The `version` in its `app.asar`, `null` when unreadable. */
+    readonly version: string | null;
+    readonly mtimeMs: number;
+    /** The first `out/` file that differs from the current build, `'out/'`
+     *  when there is no build on disk, or `null` when they match. */
+    readonly differsFromBuild: string | null;
+  } | null;
+}
+
+export interface Refusal {
+  readonly name: string;
+  readonly reason: string;
+}
+
+/**
+ * Why an installer named for this version is not this build's, or `null`.
+ *
+ * The name alone cannot say: a rebuild of one platform without `npm version`
+ * (which CONTRIBUTING forbids, and nothing else stops) leaves the other
+ * platform's installer from older code under the same name, and a `dist:win`
+ * that fails after unpacking leaves the previous `.exe` beside a new unpack.
+ * The installer itself cannot be opened cheaply, but the unpacked app it was
+ * made from can, so it is checked against that: the same version, an
+ * installer no older than it, and the same `out/` bytes as the current build.
+ * Every `dist:*` runs `npm run build` first, and on one machine that build is
+ * reproducible (the same bytes in two runs here, and in the 0.3.0 mac and
+ * Windows pair, both built on the Mac), so `dist:mac` then `dist:win` passes
+ * and a stale half fails. A build on another host is not comparable: the
+ * 0.4.0 CI `.exe` differs in 12 of 21 `out/` files. That case is `--accept`.
+ */
+function staleReason(name: string, version: string, facts: InstallerFacts): string | null {
+  const rest = name.slice(`Walder-${version}-`.length);
+  const dir = `release/${UNPACKED_ASAR[rest]?.[0] ?? '?'}`;
+  const { unpacked } = facts;
+  const elsewhere = `if it was built on another machine (the CI artifact, a PC), pass \`-- --accept ${name}\``;
+  if (unpacked === null) return `there is no unpacked app in ${dir} to check it against; ${elsewhere}`;
+  if (unpacked.version !== version) {
+    return `the app in ${dir} is ${unpacked.version ?? 'unreadable'}, not ${version}`;
+  }
+  if (facts.mtimeMs < unpacked.mtimeMs) {
+    return `it is older than the app in ${dir}: a later build stopped before making a new installer`;
+  }
+  if (unpacked.differsFromBuild === 'out/') {
+    return 'there is no build in out/ to compare it with: run `npm run build` on the release commit';
+  }
+  if (unpacked.differsFromBuild !== null) {
+    return (
+      `it was packed from other code than the build in out/ (${unpacked.differsFromBuild} differs); ` +
+      `if out/ was rebuilt here since, \`npm run build\` on the release commit is enough; ${elsewhere}`
+    );
+  }
+  return null;
+}
+
+/** What `chooseInstallers` decided; `accepted` is a subset of `upload`. */
+export interface Chosen {
+  readonly upload: string[];
+  readonly accepted: string[];
+  readonly refused: Refusal[];
+  readonly leftovers: string[];
+}
+
+/**
+ * Sort `release/` into what goes up, what is refused, and the other installers
+ * left there.
+ *
+ * `refused` are this version's names that are not this build (`staleReason`),
+ * and stop the run: publishing the rest without them would be the same silent
+ * mistake one step removed. `leftovers` are other versions' installers, which
+ * `release/` accumulates: listed, not uploaded, and not a reason to stop. A
+ * partial set (only `dist:mac`, or only `dist:win`) is still a release.
+ * `accept` are the `--accept` names: uploaded unchecked (and in `accepted`),
+ * but only if each is this version's exact installer name in `release/`;
+ * any other name is refused, so a typo cannot pass quietly.
+ *
+ * Pure: the facts are passed in, so the tests need no real installer.
+ */
+export function chooseInstallers(
+  entries: readonly string[],
+  version: string,
+  facts: (name: string) => InstallerFacts,
+  accept: readonly string[] = []
+): Chosen {
+  const named = releaseAssets(entries, version);
+  const upload: string[] = [];
+  const refused: Refusal[] = [];
+  for (const name of accept) {
+    if (!named.includes(name)) {
+      refused.push({ name, reason: `--accept names no ${version} installer in release/ by that exact name` });
+    }
+  }
+  const accepted = named.filter((name) => accept.includes(name));
+  for (const name of named) {
+    const reason = accepted.includes(name) ? null : staleReason(name, version, facts(name));
+    if (reason === null) upload.push(name);
+    else refused.push({ name, reason });
+  }
+  const leftovers = entries
+    .filter((name) => name.startsWith('Walder-') && !named.includes(name))
     .filter((name) => INSTALLER_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext)))
     .sort();
+  return { upload, accepted, refused, leftovers };
+}
+
+/**
+ * The installer lines to print, and the message to stop with (`null` to go on).
+ *
+ * With a refusal nothing is listed as "will upload", since nothing will be;
+ * the run still goes on to the handbook check before it stops, so one dry run
+ * names every problem. Pure, so the stop itself is a unit test.
+ */
+export function installerReport(version: string, chosen: Chosen): { lines: string[]; stop: string | null } {
+  const stopping = chosen.refused.length > 0;
+  const lines = [
+    ...(stopping ? [] : chosen.upload.filter((name) => !chosen.accepted.includes(name)))
+      .map((name) => `  will upload  ${name}`),
+    ...chosen.accepted.map((name) => `  accepted by hand (no build to compare)  ${name}`),
+    ...chosen.refused.map(({ name }) => `  refused      ${name}`),
+    ...chosen.leftovers.map((name) => `  not uploaded ${name}  (not a ${version} installer)`)
+  ];
+  if (stopping) return { lines, stop: refusedMessage(version, chosen.refused) };
+  if (chosen.upload.length > 0) return { lines, stop: null };
+  return {
+    lines,
+    stop:
+      `no installers for ${version} in release/.\n` +
+      '  Run `npm run dist:mac` (and/or `npm run dist:win`) first — the files are\n' +
+      `  named Walder-${version}-mac-arm64.dmg, Walder-${version}-mac-x64.dmg and Walder-${version}-win-x64.exe.`
+  };
+}
+
+/**
+ * What to print when an installer is refused. Exported so the wording is
+ * pinned by a test: it names each file, why, and the two ways out.
+ */
+export function refusedMessage(version: string, refused: readonly Refusal[]): string {
+  return (
+    `${refused.length === 1 ? 'an installer' : 'installers'} named for ${version} ` +
+    `${refused.length === 1 ? 'is' : 'are'} not from this build:\n` +
+    refused.map((r) => `  ${r.name}: ${r.reason}\n`).join('') +
+    '  Rebuild with `npm run dist:mac` / `npm run dist:win`, or delete the file to publish without it.'
+  );
 }
 
 /**
@@ -434,6 +602,59 @@ function repoIsEmpty(args: readonly string[]): boolean {
   }
 }
 
+/** The files under `dir`, `/`-separated and relative to it. */
+function filesUnder(dir: string, prefix = ''): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory()
+      ? filesUnder(join(dir, entry.name), `${prefix}${entry.name}/`)
+      : [`${prefix}${entry.name}`]
+  );
+}
+
+/**
+ * The first `out/` file in which `asar` and the build in `outDir` differ,
+ * `'out/'` when there is no build, or `null` when they match. Source maps and
+ * dotfiles (a Finder `.DS_Store`) are never packaged, so they are not compared.
+ *
+ * shortcut: only `out/` is compared, so a same-version installer that differs
+ * only in dependencies, the Electron runtime, the tray images or the fullscreen
+ * helper still passes; compare those too if that ever happens.
+ */
+export function differsFromBuild(asar: string, outDir: string = join(root, 'out')): string | null {
+  if (!existsSync(outDir)) return 'out/';
+  const compared = (file: string): boolean =>
+    !file.endsWith('.map') && !file.split('/').some((part) => part.startsWith('.'));
+  const packed = asarEntries(asar).filter((entry) => entry.startsWith('out/') && compared(entry));
+  const built = filesUnder(outDir, 'out/').filter(compared);
+  for (const file of new Set([...packed, ...built])) {
+    const disk = built.includes(file) ? readFileSync(join(outDir, ...file.split('/').slice(1))) : null;
+    const inside = packed.includes(file) ? asarFileBytes(asar, file) : null;
+    if (disk === null || inside === null || !disk.equals(inside)) return file;
+  }
+  return null;
+}
+
+/** `InstallerFacts` for `<releaseDir>/<name>`, read from disk. */
+export function installerFacts(
+  releaseDir: string,
+  version: string,
+  name: string,
+  outDir: string = join(root, 'out')
+): InstallerFacts {
+  const mtimeMs = statSync(join(releaseDir, name)).mtimeMs;
+  const parts = UNPACKED_ASAR[name.slice(`Walder-${version}-`.length)];
+  const asar = parts === undefined ? null : join(releaseDir, ...parts);
+  if (asar === null || !existsSync(asar)) return { mtimeMs, unpacked: null };
+  return {
+    mtimeMs,
+    unpacked: {
+      version: asarPackageVersion(asar),
+      mtimeMs: statSync(asar).mtimeMs,
+      differsFromBuild: differsFromBuild(asar, outDir)
+    }
+  };
+}
+
 /**
  * Every step is local until the plan is built, and after that the script only
  * ever runs what the plan names. The two halves in order:
@@ -461,19 +682,29 @@ function main(): void {
   if (!existsSync(releaseDir)) {
     fail('there is no release/ directory yet. Run `npm run dist:mac` (and/or `dist:win`) first.');
   }
-  const assets = releaseAssets(readdirSync(releaseDir), version);
-  if (assets.length === 0) {
-    fail(
-      `no installers for ${version} in release/.\n` +
-        '  Run `npm run dist:mac` (and/or `npm run dist:win`) first — the files are\n' +
-        `  named Walder-${version}-mac-arm64.dmg, Walder-${version}-mac-x64.dmg and Walder-${version}-win-x64.exe.`
-    );
-  }
-  for (const asset of assets) console.log(`  will upload  ${asset}`);
+  const accept: string[] = [];
+  argv.forEach((arg, at) => {
+    if (arg !== '--accept') return;
+    const value = argv[at + 1];
+    if (value === undefined || value.startsWith('--')) fail('--accept needs an installer file name.');
+    accept.push(basename(value));
+  });
+  const chosen = chooseInstallers(
+    readdirSync(releaseDir),
+    version,
+    (name) => installerFacts(releaseDir, version, name),
+    accept
+  );
+  const assets = chosen.upload;
+  const report = installerReport(version, chosen);
+  for (const line of report.lines) console.log(line);
 
-  /* 2. The handbook, which every release promises and none may omit. */
+  /* 2. The handbook, which every release promises and none may omit. Checked
+     before an installer refusal stops the run, so one run names both. */
   const handbookPath = join(root, ...HANDBOOK_SOURCE.split('/'));
-  if (!existsSync(handbookPath)) fail(missingHandbookMessage(HANDBOOK_SOURCE));
+  const handbookMissing = !existsSync(handbookPath);
+  const stops = [report.stop, handbookMissing ? missingHandbookMessage(HANDBOOK_SOURCE) : null];
+  if (stops.some((stop) => stop !== null)) fail(stops.filter((stop) => stop !== null).join('\n\n'));
   console.log(`  will upload  ${handbookDisplayName(version)}  (from ${HANDBOOK_SOURCE})`);
 
   /* 3. Notes: a file if there is one, otherwise one plain line. */
