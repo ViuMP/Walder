@@ -101,6 +101,13 @@ describe('main/index.ts', () => {
     expect(source).toMatch(/onFailure:\s*\(\)\s*=>\s*\{?\s*startupFailed = true/);
   });
 
+  it('asks the first-launch hook offer only once it is due, and records it only then', () => {
+    const offer = source.slice(source.indexOf('async function offerHooksOnFirstLaunch'));
+    const due = offer.indexOf('await hookOfferDue(oneHookDialogAtATime');
+    expect(due).toBeGreaterThan(-1);
+    expect(due).toBeLessThan(offer.indexOf("store.set('hooksOffered'"));
+  });
+
   it('sends a broken sprite sheet through the same path (rethrows, no silent exit)', () => {
     expect(source).toMatch(/warn\('sprite sheet failed validation:', error\);\s*throw error;/);
   });
