@@ -110,8 +110,6 @@ export const en = {
   'services.gemini.noLogin':
     "no Antigravity running — open Antigravity to read Gemini's limits",
 
-  // src/core/shortcuts.ts (caveats only — accelerators are not prose)
-
   // src/main/tray.ts
   'tray.large': 'Large',
   'tray.medium': 'Medium',

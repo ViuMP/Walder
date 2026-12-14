@@ -1,5 +1,5 @@
 /**
- * The tray / menu-bar icon — the app's only user interface.
+ * The tray / menu-bar icon and its menu.
  *
  * Walder has no dock icon and no window chrome. This menu holds what is needed
  * without a window (usage, size, hide when idle, hooks, accounts, reset position,
