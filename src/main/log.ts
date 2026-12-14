@@ -55,16 +55,21 @@ const BASE64ISH_RE = /[A-Za-z0-9+_=-]{20,}/g;
  * credential: a `Bearer` scheme, or a `…token` / `…secret` / `password` /
  * `api_key` / `authorization` name followed by `:` or `=` (a header, a JSON
  * key, a query parameter). The two patterns above miss a value under 20
- * characters, or one that `.` or `/` splits into shorter runs (row 41); the
- * name is what gives those away. Only the value is masked, so the line still
+ * characters, or one that `.` or `/` splits into shorter runs; the name is
+ * what gives those away. A quoted value goes whole, up to its closing quote on
+ * the same line; an unquoted one up to the next delimiter, after a `Bearer`,
+ * `Basic` or `token` scheme word. Only the value is masked, so the line still
  * says what was there. `]` may appear in a value so that a second pass over
- * `[redacted]` replaces it whole.
+ * `[redacted]` replaces it whole. Linear: a name starts at a word boundary,
+ * and `\w*?` has one such start per word.
  */
 const NAMED_VALUE = String.raw`[^\s"',;&<>(){}]+`;
 const BEARER_RE = new RegExp(String.raw`\b(Bearer\s+)` + NAMED_VALUE, 'g');
 const NAMED_SECRET_RE = new RegExp(
-  String.raw`(\b(?:[A-Za-z]+[-_]?)?(?:token|secret|password|api[-_]?key|authorization)["']?\s*[:=]\s*["']?(?:Bearer\s+)?)` +
-    NAMED_VALUE,
+  String.raw`(\b\w*?(?:token|secret|password|api[-_]?key|authorization)["']?\s*[:=]\s*)` +
+    String.raw`(?:(")[^"\r\n]*"|(')[^'\r\n]*'|(["']?(?:(?:Bearer|Basic|token)\s+)?)` +
+    NAMED_VALUE +
+    ')',
   'gi'
 );
 
@@ -73,7 +78,11 @@ export const REDACTED = '[redacted]';
 /** Mask anything that looks like a credential. Applied to every logged value. */
 export function redact(text: string): string {
   return text
-    .replace(NAMED_SECRET_RE, `$1${REDACTED}`)
+    .replace(
+      NAMED_SECRET_RE,
+      (_match, name: string, dq?: string, sq?: string, lead?: string) =>
+        `${name}${dq ?? sq ?? lead ?? ''}${REDACTED}${dq ?? sq ?? ''}`
+    )
     .replace(BEARER_RE, `$1${REDACTED}`)
     .replace(SECRET_RE, REDACTED)
     .replace(BASE64ISH_RE, (run) => (looksLikeIdentifier(run) ? run : REDACTED));

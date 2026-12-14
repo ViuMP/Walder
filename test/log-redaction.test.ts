@@ -111,7 +111,13 @@ describe('redact', () => {
       ['x-codeium-csrf-token: 1a2b3c4d', '1a2b3c4d'],
       ["refresh_token='r3fr/esh'", 'r3fr/esh'],
       ['client_secret = s3cr.et', 's3cr.et'],
-      ['password: hunter2', 'hunter2']
+      ['password: hunter2', 'hunter2'],
+      ['Authorization: token gho_short9', 'gho_short9'],
+      ['Authorization: Basic dXNlcjpwYXNz', 'dXNlcjpwYXNz'],
+      ['MY_GH_TOKEN=abc', 'abc'],
+      ['{"user_access_token":"a/b"}', 'a/b'],
+      ['{"token":"ab cd"}', 'cd'],
+      ["api_key='with a space'", 'space']
     ] as const) {
       const out = redact(line);
       expect(out, line).not.toContain(leak);
@@ -120,6 +126,10 @@ describe('redact', () => {
     // The name stays, so the line still says what was there.
     expect(redact('Authorization: Bearer gho_short9')).toBe(`Authorization: Bearer ${REDACTED}`);
     expect(redact('?access_token=short1&x=1')).toBe(`?access_token=${REDACTED}&x=1`);
+    expect(redact('Authorization: token gho_short9')).toBe(`Authorization: token ${REDACTED}`);
+    expect(redact('{"token":"ab cd","n":1}')).toBe(`{"token":"${REDACTED}","n":1}`);
+    // An unclosed quote still masks the value up to the next delimiter.
+    expect(redact('{"token":"abc')).toBe(`{"token":"${REDACTED}`);
   });
 
   it('leaves lines that only mention a credential by name alone', () => {
@@ -129,7 +139,14 @@ describe('redact', () => {
       'no accessToken field',
       'usage keys: output_tokens, input_tokens, cache_read_input_tokens',
       '{"tokens":{"total":76659}}',
-      'no login window for cursor — it reads the editor’s own token'
+      'no login window for cursor — it reads the editor’s own token',
+      'Tokens today: 123',
+      'tray: Tokens today: 4.2M',
+      'reading /Users/me/.config/token-cache/state.json',
+      'hook server listening on 127.0.0.1:47811',
+      'walder 0.4.1 (electron 44.2.0, node 24.18.0)',
+      'usage: output_tokens: 4096',
+      'authorization header present, 3 tokens: input'
     ]) {
       expect(redact(line)).toBe(line);
     }
