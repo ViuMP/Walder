@@ -992,7 +992,7 @@ function readCap(value: unknown, decimalPlaces: number): number | null {
  * not on the card. Nothing can be spent against it, so there is nothing to
  * watch. Cursor on-demand and the Copilot quotas already read it this way.
  */
-function isZeroCap(value: unknown): boolean {
+export function isZeroCap(value: unknown): boolean {
   const n = typeof value === 'string' ? asNumericString(value) : asFiniteNumber(value);
   return n !== null && n <= 0;
 }

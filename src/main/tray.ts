@@ -23,7 +23,7 @@ import { join } from 'node:path';
 import type { HookEvent, HookSource } from './hook-server';
 import { checksLoginAfter, lastCheckLine, type AuthCheck } from '../core/last-check';
 import { LOGIN } from './services-main';
-import type { ShortcutStatus } from '../core/shortcuts';
+import { shortcutStatusLine, type ShortcutStatus } from '../core/shortcuts';
 import { updateMenuLine, type UpdateState } from '../core/update-check';
 import {
   SERVICE_LABELS,
@@ -865,6 +865,9 @@ export function createTray(deps: TrayDeps): TrayHandle {
       : [];
 
     const shortcut = readHideShortcut(store);
+    // Read while the menu is built: keys another app owns must not be shown as working.
+    const shortcutStatus = deps.shortcutStatus?.() ?? 'registered';
+    const shortcutLine = shortcutStatusLine(shortcutStatus, shortcut, process.platform);
 
     // Both tools' readings in one call: two small file reads, and asking twice
     // could show two lines taken a moment apart.
@@ -918,10 +921,11 @@ export function createTray(deps: TrayDeps): TrayHandle {
          * Linux, where an Electron menu item's accelerator is a real binding;
          * on macOS a tray context menu never registers one anyway.
          */
-        accelerator: shortcut,
+        ...(shortcutLine === null ? { accelerator: shortcut } : {}),
         registerAccelerator: false,
         click: (item) => applyHideWhenIdle(item.checked)
       },
+      ...(shortcutLine === null ? [] : [{ label: shortcutLine, enabled: false }]),
       { type: 'separator' },
       // Install and remove for both tools, each under its status line. Each
       // install/remove opens a confirmation naming the file and the backup
