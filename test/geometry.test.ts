@@ -2016,19 +2016,38 @@ describe('the frame holds every bubble, every box and …zzz', () => {
    */
   const area: Rect = { x: 0, y: 25, width: 1728, height: 1092 };
   /** The columns the renderer has for `text` in the frame with his resting window at `restX`. */
-  const frameCols = (text: string, scale: number, dpr: number, restX: number): number => {
+  /** A second display to the right of `area`. */
+  const beside: Rect = { x: area.x + area.width, y: area.y, width: 1440, height: area.height };
+  /**
+   * The columns the renderer has for `text` with his resting window at
+   * `restX`, at rest: the frame placed on the work area of the display his
+   * resting window is mostly on (`shiftAt`; a seam is an edge except while
+   * dragging), the bubble kept on the display the frame is mostly on, as
+   * Chromium's `window.screen` says (`bubblePlacement`).
+   */
+  const frameCols = (text: string, scale: number, dpr: number, restX: number, areas: readonly Rect[]): number => {
     const frame = frameMetrics(scale, stand);
-    const x = restX - FRAME_SIDE_PX - frameShift(restX, frame, area, dpr);
-    const span = onScreenSpan(x, frame.width, area.x, area.width);
+    const restWidth = boxMetrics(scale, stand, true, 0).width;
+    const over = (a: Rect, x: number, width: number): number => Math.min(x + width, a.x + a.width) - Math.max(x, a.x);
+    const his = areas.reduce((best, a) => (over(a, restX, restWidth) > over(best, restX, restWidth) ? a : best));
+    const x = restX - FRAME_SIDE_PX - frameShift(restX, frame, his, dpr);
+    const on = areas.reduce((best, a) => (over(a, x, frame.width) > over(best, x, frame.width) ? a : best));
+    const span = onScreenSpan(x, frame.width, on.x, on.width);
     return colsBetween(span.left, span.right, frame.width, scale, dpr, text);
   };
-  const spotsAt = (scale: number): number[] => {
+  /** Home, flush left, flush right and mid-screen on one display; then at a seam. */
+  const spotsAt = (scale: number): [number, readonly Rect[]][] => {
     const rest = boxMetrics(scale, stand, true, 0);
+    const seam = beside.x;
     return [
-      bottomRightOf(area, rest.width, rest.height, EDGE_MARGIN).x,
-      area.x - rest.pad,
-      area.x + area.width - rest.width + rest.pad,
-      600
+      [bottomRightOf(area, rest.width, rest.height, EDGE_MARGIN).x, [area]],
+      [area.x - rest.pad, [area]],
+      [area.x + area.width - rest.width + rest.pad, [area]],
+      [600, [area]],
+      // His ink flush with the seam from the left, half across it, flush from the right.
+      [seam - rest.width + rest.pad, [area, beside]],
+      [seam - Math.round(rest.width / 2), [area, beside]],
+      [seam - rest.pad, [area, beside]]
     ];
   };
   /**
@@ -2054,13 +2073,17 @@ describe('the frame holds every bubble, every box and …zzz', () => {
       for (const text of everything(lang)) {
         for (const scale of SCALES) {
           for (const dpr of [1, 1.25, 1.5, 2, 2.25, 3]) {
-            for (const restX of spotsAt(scale)) {
-              const cols = frameCols(text, scale, dpr, restX);
+            for (const [restX, areas] of spotsAt(scale)) {
+              const cols = frameCols(text, scale, dpr, restX, areas);
               const lines = wrapBubbleText(text, cols, 2);
               const label = `${text} @${scale}x dpr ${dpr} at ${restX}`;
               expect(lines.length, label).toBeGreaterThan(0);
               expect(lines.join(' ').includes(ELLIPSIS) && !text.includes(ELLIPSIS), label).toBe(false);
-              if (cols < displayColumns(text)) two.add(text);
+              // At a seam, with him across it, the frame is on his display and
+              // the bubble has the part of it on screen (284 px at Small half
+              // across; the held window had 260): two lines are allowed there,
+              // a cut never is. The pinned list is for one display.
+              if (cols < displayColumns(text) && areas.length === 1) two.add(text);
             }
           }
         }

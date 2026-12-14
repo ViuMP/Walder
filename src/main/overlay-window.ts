@@ -477,16 +477,21 @@ export function createOverlay(
    * (`frameShift`), so the frame does not hang off it. Kept as it is when
    * there is no display to ask.
    *
-   * A side that borders another display is not an edge: the span runs on to
-   * that display's far side, so near a seam the frame stays centred on him
-   * and a drag across it moves the frame with him. Stopped at the seam, the
-   * shift flipped from +120 to -120 in one drag step, and the window moved
-   * 240 px a frame before the renderer drew him there (review, F1). The frame
-   * then covers the neighbour by its side room at most, as main's 216 px did.
+   * **While dragging**, two things differ, and `dragEnd` places the frame
+   * once more without them:
    *
-   * While dragging the shift is not put on the device grid (step 1): on the
-   * grid at 125 % the window stepped back 3 px every 4 px of an edge-zone
-   * drag while he stepped forward 4 (F2). `dragEnd` puts it on the grid once.
+   *  - A side that borders another display is not an edge: the span runs on
+   *    to that display's far side, so near a seam the frame stays centred on
+   *    him and a drag across it moves the frame with him. Stopped at the seam,
+   *    the shift flipped from +120 to -120 in one drag step, and the window
+   *    moved 240 px a frame before the renderer drew him there. Not at rest:
+   *    the bubble is kept on the display the frame is mostly on, so a frame
+   *    centred across a seam left it half the room and cut text. Dropped
+   *    within 120 px of a seam, the frame steps back onto his display at the
+   *    drop (one move, up to 120 px).
+   *  - The shift is not put on the device grid (step 1): on the grid at 125 %
+   *    the window stepped back 3 px every 4 px of an edge-zone drag while he
+   *    stepped forward 4.
    */
   // Declared before `shiftAt`, which the launch calls and which reads it.
   let dragging = false;
@@ -504,7 +509,7 @@ export function createOverlay(
     const area = display.workArea;
     let left = area.x;
     let right = area.x + area.width;
-    for (const other of displays) {
+    for (const other of dragging ? displays : []) {
       const rowsMeet = other.bounds.y < body.y + body.height && body.y < other.bounds.y + other.bounds.height;
       if (other.id === display.id || !rowsMeet) continue;
       if (other.bounds.x + other.bounds.width === display.bounds.x) left = Math.min(left, other.workArea.x);
@@ -1662,7 +1667,7 @@ export function createOverlay(
         // Saved on every box change, moved or not, as before the fixed frame:
         // a display whose key changed under him (a resolution change he
         // stayed inside) gets his spot at the next sleep or wake, not only at
-        // the next drag (review, F4). Caught as in `resize`.
+        // the next drag. Caught as in `resize`.
         try {
           remember(at);
         } catch (error) {
