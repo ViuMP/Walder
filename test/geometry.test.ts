@@ -1957,17 +1957,68 @@ describe('the frame holds every bubble, every box and …zzz', () => {
     }
   });
 
-  it('gives every bubble, in every language, the room it can ask for, at every size', () => {
-    const pathological = 'W'.repeat(400);
-    for (const lang of LANGUAGES) {
-      for (const text of [...everything(lang), pathological]) {
+  /*
+   * The renderer's own arithmetic (`colsBetween`, `wrapBubbleText`) in the part
+   * of the frame that is on screen, at home, flush with either side and
+   * mid-screen, at every size and the device ratios the app meets: every
+   * bubble in every language takes two lines at most and is never cut, and
+   * all but the pinned few take one. `bubbleExtraPx` is capped at the frame's
+   * side room by construction, so comparing with it would prove nothing.
+   */
+  const area: Rect = { x: 0, y: 25, width: 1728, height: 1092 };
+  /** The columns the renderer has for `text` in the frame with his resting window at `restX`. */
+  const frameCols = (text: string, scale: number, dpr: number, restX: number): number => {
+    const frame = frameMetrics(scale, stand);
+    const x = restX - FRAME_SIDE_PX - frameShift(restX, frame, area, dpr);
+    const span = onScreenSpan(x, frame.width, area.x, area.width);
+    return colsBetween(span.left, span.right, frame.width, scale, dpr, text);
+  };
+  const spotsAt = (scale: number): number[] => {
+    const rest = boxMetrics(scale, stand, true, 0);
+    return [
+      bottomRightOf(area, rest.width, rest.height, EDGE_MARGIN).x,
+      area.x - rest.pad,
+      area.x + area.width - rest.width + rest.pad,
+      600
+    ];
+  };
+  /**
+   * The bubbles that take two lines somewhere: the first-launch hellos in
+   * Spanish, French and German, longer than the room the cap gives at Small
+   * (they took two at home in the held window too). Pinned by key, so the
+   * list moves only with a decision.
+   */
+  const HELLOS = ['bubble.introHello', 'bubble.introHelloTray'] as const;
+  const TWO_LINES: Record<Language, readonly (typeof HELLOS)[number][]> = {
+    en: [],
+    da: [],
+    'zh-CN': [],
+    hi: [],
+    es: HELLOS,
+    fr: HELLOS,
+    de: HELLOS
+  };
+
+  for (const lang of LANGUAGES) {
+    it(`${lang}: every bubble fits the frame on screen, one line but for the pinned few, never cut`, () => {
+      const two = new Set<string>();
+      for (const text of everything(lang)) {
         for (const scale of SCALES) {
-          const columns = bubbleReserveColumns(text, 1);
-          expect(bubbleExtraPx(columns, scale, stand), `${lang} ${scale}: ${text}`).toBeLessThanOrEqual(FRAME_SIDE_PX);
+          for (const dpr of [1, 1.25, 1.5, 2, 2.25, 3]) {
+            for (const restX of spotsAt(scale)) {
+              const cols = frameCols(text, scale, dpr, restX);
+              const lines = wrapBubbleText(text, cols, 2);
+              const label = `${text} @${scale}x dpr ${dpr} at ${restX}`;
+              expect(lines.length, label).toBeGreaterThan(0);
+              expect(lines.join(' ').includes(ELLIPSIS) && !text.includes(ELLIPSIS), label).toBe(false);
+              if (cols < displayColumns(text)) two.add(text);
+            }
+          }
         }
       }
-    }
-  });
+      expect([...two]).toEqual(TWO_LINES[lang].map((key) => TABLES[lang][key]));
+    });
+  }
 
   /** The work areas he is tried on: a laptop, a 1440 one, a narrow one, one to the right of another. */
   const AREAS: Rect[] = [

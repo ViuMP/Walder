@@ -6720,7 +6720,9 @@ describe.each(['linux', 'darwin'] as const)('a scripted session on %s: one windo
     }
     // The only resizes are the Size picks that changed the scale.
     expect(host.calls.filter((call) => call === 'setBounds').length).toBeLessThanOrEqual(6);
-    // He said every kind, and the frame he said it in holds it.
+    // He said every kind, each in a window no narrower than its own ask. That
+    // the text then fits on screen is the renderer's arithmetic, pinned in
+    // `geometry.test.ts` (`every bubble fits the frame on screen`).
     expect(said.length).toBeGreaterThan(100);
     for (const { text, scale, window } of said) {
       const extra = bubbleExtraPx(bubbleReserveColumns(text, 1), scale, BOXES.stand);
