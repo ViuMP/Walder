@@ -1599,7 +1599,8 @@ export class Behaviour {
    *  - **on screen, it holds against a bark.** The bark waits at the front of the
    *    queue, still the machine's, and comes up on the pet that clears the beat —
    *    exactly what a bark does behind a live `?` (`holdsAgainstBarks`).
-   *  - **queued, it is never dropped or replaced.** A later notice queues behind
+   *  - **queued, it is never dropped or replaced** — except by `withdrawNotices`
+   *    (a hook install, 2026-12-14). A later notice queues behind
    *    it (`noticeQueuePosition`) instead of taking its slot; a click on some
    *    other bubble does not retire it (`onPet`); and a second beat queues after
    *    the first rather than replacing it, because the two hooks beats on a
