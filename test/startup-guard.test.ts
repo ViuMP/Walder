@@ -103,9 +103,14 @@ describe('main/index.ts', () => {
 
   it('asks the first-launch hook offer only once it is due, and records it only then', () => {
     const offer = source.slice(source.indexOf('async function offerHooksOnFirstLaunch'));
-    const due = offer.indexOf('await hookOfferDue(oneHookDialogAtATime');
-    expect(due).toBeGreaterThan(-1);
-    expect(due).toBeLessThan(offer.indexOf("store.set('hooksOffered'"));
+    // The whole guard: this tool's status, not due → withdraw its beat and
+    // return, then stand down on Quit — all before the flag is written.
+    const guard = offer.search(
+      /if \(!\(await hookOfferDue\(oneHookDialogAtATime, \(\) => hookStatus\(\)\[tool\]\)\)\) \{\s*vlog\([^;]*;\s*(?:\/\/[^\n]*\s*)*withdrawHookNotices\(tool\);\s*return;\s*\}\s*(?:\/\/[^\n]*\s*)*if \(quitting\) return;/
+    );
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(offer.indexOf("store.set('hooksOffered'"));
+    expect(source).toMatch(/app\.on\('before-quit', \(\) => \{\s*quitting = true;/);
   });
 
   it('sends a broken sprite sheet through the same path (rethrows, no silent exit)', () => {
