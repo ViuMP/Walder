@@ -27,6 +27,7 @@ import { isCreditPrice, type CreditPrice, type PersistedSnapshot } from '../core
 import type { ServiceSchedule } from '../core/poll-schedule';
 import { KNOWN_ROWS } from '../core/buckets';
 import { looksLikeAccelerator } from '../core/shortcuts';
+import { withoutBom } from '../core/bom';
 import { MAX_DISCOVERED } from '../providers/endpoint-discovery';
 import {
   LANGUAGE_SETTINGS,
@@ -557,7 +558,7 @@ function dropInvalidKeys(text: string): WalderSettings {
   // A leading BOM (2026-11-13): conf reads the file as utf8, which keeps U+FEFF,
   // and JSON.parse rejects it — so a file re-saved by a BOM-writing Windows tool
   // (PowerShell 5.1 `-Encoding UTF8`) would reset every setting. Strip it here.
-  const data: unknown = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  const data: unknown = JSON.parse(withoutBom(text));
   if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
     const record = data as Record<string, unknown>;
     for (const [key, isValid] of KEY_VALIDATORS) {

@@ -410,3 +410,14 @@ describe('installedCodexHookPort', () => {
     expect(() => installedCodexHookPort()).not.toThrow();
   });
 });
+
+describe('a hooks.json that starts with a byte-order mark', () => {
+  it('is read by the probes and the installer alike', async () => {
+    const path = await tempHooks(`\uFEFF${JSON.stringify({ hooks: {} })}`);
+    expect(installedCodexHookPort(path)).toBeNull();
+    const outcome = await applyCodexHooks({ port: PORT, hooksPath: path, platform: 'darwin' });
+    expect(outcome.changed).toBe(true);
+    expect(installedCodexHookPort(path)).toBe(PORT);
+    expect(installedCodexHooksOutdated(PORT, path, 'darwin')).toBe(false);
+  });
+});

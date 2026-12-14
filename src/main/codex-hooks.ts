@@ -50,6 +50,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { withoutBom } from '../core/bom';
 import {
   applyHooks,
   hookCommand,
@@ -156,7 +157,7 @@ export async function applyCodexHooks(opts: CodexInstallOptions): Promise<Instal
  */
 export function installedCodexHookPort(hooksPath: string = codexHooksPath()): number | null {
   try {
-    return hookPortIn(JSON.parse(readFileSync(hooksPath, 'utf8')), CODEX_HOOK_EVENTS);
+    return hookPortIn(JSON.parse(withoutBom(readFileSync(hooksPath, 'utf8'))), CODEX_HOOK_EVENTS);
   } catch {
     return null;
   }
@@ -169,7 +170,7 @@ export function installedCodexHooksOutdated(
   platform: NodeJS.Platform = process.platform
 ): boolean {
   try {
-    const hooks: unknown = JSON.parse(readFileSync(hooksPath, 'utf8'));
+    const hooks: unknown = JSON.parse(withoutBom(readFileSync(hooksPath, 'utf8')));
     const command = hookCommand(port, platform, CODEX_SOURCE_HEADER);
     return hooksOutdatedIn(hooks, command, CODEX_HOOK_EVENTS, false);
   } catch {
