@@ -360,7 +360,10 @@ describe('installedHooksOutdated', () => {
     expect(installedHooksOutdated(PORT, path, 'darwin')).toBe(false);
   });
 
-  it('reads out of date for a command an older Walder wrote', async () => {
+  it.each([
+    { file: 'a plain file', bom: '' },
+    { file: 'a file that starts with a byte-order mark', bom: '\uFEFF' }
+  ])('reads out of date for a command an older Walder wrote, in $file', async ({ bom }) => {
     // The pre-2026-11-13 POSIX command: no `--noproxy`, same marker and port.
     const old = `curl -s -m 1 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:${PORT}/event >/dev/null 2>&1 || true # ${HOOK_MARKER}`;
     const { settings } = mergeHooks({}, PORT, 'darwin');
@@ -368,7 +371,7 @@ describe('installedHooksOutdated', () => {
     for (const groups of Object.values(hooks)) {
       for (const group of groups) for (const hook of group.hooks) hook.command = old;
     }
-    const path = await tempSettings(JSON.stringify(settings));
+    const path = await tempSettings(`${bom}${JSON.stringify(settings)}`);
     expect(installedHookPort(path)).toBe(PORT);
     expect(installedHooksOutdated(PORT, path, 'darwin')).toBe(true);
   });
