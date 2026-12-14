@@ -27,12 +27,15 @@ import { isCreditPrice, type CreditPrice, type PersistedSnapshot } from '../core
 import type { ServiceSchedule } from '../core/poll-schedule';
 import { KNOWN_ROWS } from '../core/buckets';
 import { looksLikeAccelerator } from '../core/shortcuts';
+import { withoutBom } from '../core/bom';
 import { MAX_DISCOVERED } from '../providers/endpoint-discovery';
 import {
   LANGUAGE_SETTINGS,
+  SETTING_KEYS,
   THEME_NAMES,
   settingDefaults,
   type LanguageSetting,
+  type SettingKey,
   type ThemeName
 } from '../core/settings-spec';
 import {
@@ -555,7 +558,7 @@ function dropInvalidKeys(text: string): WalderSettings {
   // A leading BOM (2026-11-13): conf reads the file as utf8, which keeps U+FEFF,
   // and JSON.parse rejects it — so a file re-saved by a BOM-writing Windows tool
   // (PowerShell 5.1 `-Encoding UTF8`) would reset every setting. Strip it here.
-  const data: unknown = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  const data: unknown = JSON.parse(withoutBom(text));
   if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
     const record = data as Record<string, unknown>;
     for (const [key, isValid] of KEY_VALIDATORS) {
@@ -610,7 +613,41 @@ export function createStore(cwd?: string): WalderStore {
       warn('could not clear claudeDiscoveredEndpoints:', error);
     }
   }
+  rememberUnsaved(store);
   return store;
+}
+
+/**
+ * A user setting whose write failed (a full disk, a read-only or locked file) is
+ * kept in memory for the rest of the run, and `get` answers with it. The setting's
+ * effect has already run, and the window says "Applied, but not saved". Every
+ * reader then agrees with the dog: the settings window, the tray, the poller and
+ * the panel all read the store, and before this they showed the old value from
+ * disk. A later successful write of that key ends it.
+ *
+ * Never written to disk: conf builds each write from its own read of the file,
+ * not from `get`, so saving another key leaves the old value in the file. Only a
+ * failed write counts, meaning an error with an fs `code`. A value the schema
+ * refuses is not remembered.
+ */
+function rememberUnsaved(store: WalderStore): void {
+  const unsaved = new Map<string, unknown>();
+  const get = store.get.bind(store) as (key: string, ...rest: unknown[]) => unknown;
+  const set = store.set.bind(store) as (key: unknown, value?: unknown) => void;
+  store.get = ((key: string, ...rest: unknown[]) =>
+    unsaved.has(key) ? structuredClone(unsaved.get(key)) : get(key, ...rest)) as typeof store.get;
+  store.set = ((key: unknown, value?: unknown) => {
+    try {
+      set(key, value);
+    } catch (error) {
+      const failedWrite = typeof (error as NodeJS.ErrnoException | null)?.code === 'string';
+      if (failedWrite && typeof key === 'string' && SETTING_KEYS.includes(key as SettingKey)) {
+        unsaved.set(key, structuredClone(value));
+      }
+      throw error;
+    }
+    if (typeof key === 'string') unsaved.delete(key);
+  }) as typeof store.set;
 }
 
 /**

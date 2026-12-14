@@ -182,6 +182,12 @@ describe('resolveHookPort', () => {
     expect(await resolveHookPort(await tempStore('{}'))).toBe(DEFAULT_HOOK_PORT);
   });
 
+  // A file re-saved by a BOM-writing Windows tool: the store reads it, so must this.
+  it('reads a settings file that starts with a byte-order mark', async () => {
+    const path = await tempStore(`\uFEFF${JSON.stringify({ hookPort: 47_900 })}`);
+    expect(await resolveHookPort(path)).toBe(47_900);
+  });
+
   it('ignores values outside the range a listener could have bound', async () => {
     const path = await tempStore(
       JSON.stringify({ hookPort: 47_811, hookPortActual: 80, extra: 1 })
@@ -351,7 +357,19 @@ describe('installedHooksOutdated', () => {
     expect(installedHooksOutdated(PORT, path, platform)).toBe(false);
   });
 
-  it('reads out of date for a command an older Walder wrote', async () => {
+  // A hand-edited settings.json saved with a byte-order mark: the probes, the
+  // installer and the tray must all read it, or they disagree about what is there.
+  it('reads hooks in a file that starts with a byte-order mark', async () => {
+    const { settings } = mergeHooks({ model: 'opus' }, PORT, 'darwin');
+    const path = await tempSettings(`\uFEFF${JSON.stringify(settings)}`);
+    expect(installedHookPort(path)).toBe(PORT);
+    expect(installedHooksOutdated(PORT, path, 'darwin')).toBe(false);
+  });
+
+  it.each([
+    { file: 'a plain file', bom: '' },
+    { file: 'a file that starts with a byte-order mark', bom: '\uFEFF' }
+  ])('reads out of date for a command an older Walder wrote, in $file', async ({ bom }) => {
     // The pre-2026-11-13 POSIX command: no `--noproxy`, same marker and port.
     const old = `curl -s -m 1 -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:${PORT}/event >/dev/null 2>&1 || true # ${HOOK_MARKER}`;
     const { settings } = mergeHooks({}, PORT, 'darwin');
@@ -359,7 +377,7 @@ describe('installedHooksOutdated', () => {
     for (const groups of Object.values(hooks)) {
       for (const group of groups) for (const hook of group.hooks) hook.command = old;
     }
-    const path = await tempSettings(JSON.stringify(settings));
+    const path = await tempSettings(`${bom}${JSON.stringify(settings)}`);
     expect(installedHookPort(path)).toBe(PORT);
     expect(installedHooksOutdated(PORT, path, 'darwin')).toBe(true);
   });
@@ -678,6 +696,18 @@ describe('applyHooks (on disk)', () => {
       vi.mocked(rm).mockReset();
       await fs.rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it('installs into a file that starts with a byte-order mark, keeping its keys and backing it up as it was', async () => {
+    const original = `\uFEFF${JSON.stringify({ model: 'opus', env: { A: '1' } })}`;
+    const path = await tempSettings(original);
+    const outcome = await applyHooks({ port: PORT, settingsPath: path, platform: 'darwin' });
+    expect(outcome.changed).toBe(true);
+    const written = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+    expect(written['model']).toBe('opus');
+    expect(written['env']).toEqual({ A: '1' });
+    expect(installedHookPort(path)).toBe(PORT);
+    expect(await readFile(outcome.backupPath as string, 'utf8')).toBe(original);
   });
 
   it('creates the file when there is none, with no backup to make', async () => {

@@ -1287,54 +1287,46 @@ exports[`services.ts > SERVICE_INFO, verbatim 1`] = `
 }
 `;
 
-exports[`shortcuts.ts > every preset's accelerator, label and caveat, on darwin and elsewhere 1`] = `
+exports[`shortcuts.ts > every preset's accelerator and label, on darwin and elsewhere 1`] = `
 {
   "darwin": [
     {
       "accelerator": "Control+Command+W",
-      "caveat": undefined,
       "id": "default",
       "label": "⌃⌘W",
     },
     {
       "accelerator": "Shift+F9",
-      "caveat": undefined,
       "id": "shift-f9",
       "label": "⇧F9",
     },
     {
       "accelerator": "Control+Shift+F12",
-      "caveat": undefined,
       "id": "ctrl-shift-f12",
       "label": "⌃⇧F12",
     },
     {
       "accelerator": "Alt+Shift+W",
-      "caveat": "may clash with typing accents",
       "id": "alt-shift-w",
       "label": "⌥⇧W",
     },
     {
       "accelerator": "Alt+Shift+H",
-      "caveat": "may clash with typing accents",
       "id": "alt-shift-h",
       "label": "⌥⇧H",
     },
     {
       "accelerator": "Control+Shift+F11",
-      "caveat": undefined,
       "id": "ctrl-shift-f11",
       "label": "⌃⇧F11",
     },
     {
       "accelerator": "Shift+F8",
-      "caveat": undefined,
       "id": "shift-f8",
       "label": "⇧F8",
     },
     {
       "accelerator": "Shift+F10",
-      "caveat": undefined,
       "id": "shift-f10",
       "label": "⇧F10",
     },
@@ -1344,49 +1336,41 @@ exports[`shortcuts.ts > every preset's accelerator, label and caveat, on darwin 
   "win32": [
     {
       "accelerator": "Alt+Shift+W",
-      "caveat": undefined,
       "id": "default",
       "label": "Alt+Shift+W",
     },
     {
       "accelerator": "Shift+F9",
-      "caveat": undefined,
       "id": "shift-f9",
       "label": "Shift+F9",
     },
     {
       "accelerator": "Control+Shift+F12",
-      "caveat": undefined,
       "id": "ctrl-shift-f12",
       "label": "Ctrl+Shift+F12",
     },
     {
       "accelerator": "Alt+Shift+W",
-      "caveat": "may clash with typing accents",
       "id": "alt-shift-w",
       "label": "Alt+Shift+W",
     },
     {
       "accelerator": "Alt+Shift+H",
-      "caveat": "may clash with typing accents",
       "id": "alt-shift-h",
       "label": "Alt+Shift+H",
     },
     {
       "accelerator": "Control+Shift+F11",
-      "caveat": undefined,
       "id": "ctrl-shift-f11",
       "label": "Ctrl+Shift+F11",
     },
     {
       "accelerator": "Shift+F8",
-      "caveat": undefined,
       "id": "shift-f8",
       "label": "Shift+F8",
     },
     {
       "accelerator": "Shift+F10",
-      "caveat": undefined,
       "id": "shift-f10",
       "label": "Shift+F10",
     },

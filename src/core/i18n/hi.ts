@@ -88,7 +88,6 @@ export const hi = {
   'services.gemini.title': 'GEMINI',
   'services.gemini.noLogin': 'Antigravity नहीं चल रहा — Gemini की सीमाएँ पढ़ने के लिए Antigravity खोलें',
 
-  'shortcuts.caveatAccents': 'एक्सेंट टाइप करने से टकरा सकता है',
 
   'tray.large': 'बड़ा',
   'tray.medium': 'मध्यम',

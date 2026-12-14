@@ -5,11 +5,15 @@
  * Pure and Electron-free, with unit tests for presets, labels and validation.
  * `main/shortcut.ts` talks to `globalShortcut`.
  *
- * Settings accepts custom combinations. A global shortcut can swallow ordinary
+ * Settings has no preset menu: the user types a combination, or restores the
+ * default. The presets survive as the set the refusal check lets through (the
+ * Shift+function-key ones). A global shortcut can swallow ordinary
  * typing or an app or system shortcut, so the owner chose to refuse those
  * combinations (2026-12-13). The same rule covers edits, saved values and
- * registration. Keep the existing presets, including the Shift+function-key
- * presets and the two Alt+Shift choices with their keyboard-layout caveat.
+ * registration. The existing presets stay accepted, including the
+ * Shift+function-key presets and the two Alt+Shift choices (⌥⇧W types a ring
+ * accent on a Danish Mac keyboard, and Alt+Shift switches input language on
+ * Windows).
  *
  * Super/Win remains excluded: Electron cannot reliably register it
  * (electron#9206, #4319, #45676). Off macOS, Ctrl+Alt can act as AltGr on layouts
@@ -40,11 +44,6 @@ export interface ShortcutPreset {
   readonly darwin: string;
   /** The accelerator everywhere else. */
   readonly other: string;
-  /**
-   * A word of warning for the menu, or `undefined` for a clean one. Short: it
-   * is appended to a menu label, not a paragraph.
-   */
-  readonly caveat?: string;
 }
 
 /** macOS's default, and the one the ⌃⌘ space was checked for. */
@@ -60,9 +59,9 @@ export const DEFAULT_HIDE_SHORTCUT_OTHER = 'Alt+Shift+W';
  * of them was checked against the macOS system shortcut list and against
  * Windows' own; the notes are in `docs/BUILD_LOG.md`.
  *
- * Note that on Windows the first and fourth entries are the same combination —
- * the default *is* `Alt+Shift+W` there. `shortcutPresetsFor` drops the
- * duplicate, so the radio group never shows one accelerator twice.
+ * On Windows the first and fourth entries are the same combination (the
+ * default *is* `Alt+Shift+W` there). Nothing lists the table as a menu now, so
+ * the duplicate is harmless: it only feeds the refusal check below.
  */
 export const SHORTCUT_PRESETS: readonly ShortcutPreset[] = [
   {
@@ -75,17 +74,12 @@ export const SHORTCUT_PRESETS: readonly ShortcutPreset[] = [
   {
     id: 'alt-shift-w',
     darwin: 'Alt+Shift+W',
-    other: 'Alt+Shift+W',
-    // ⌥⇧W types a ring accent on a Danish Mac keyboard, and Alt+Shift is the
-    // input-language switch on Windows. Offered because the owner asked for it;
-    // labelled because he should not have to rediscover why it misbehaves.
-    caveat: t('shortcuts.caveatAccents')
+    other: 'Alt+Shift+W'
   },
   {
     id: 'alt-shift-h',
     darwin: 'Alt+Shift+H',
-    other: 'Alt+Shift+H',
-    caveat: t('shortcuts.caveatAccents')
+    other: 'Alt+Shift+H'
   },
   { id: 'ctrl-shift-f11', darwin: 'Control+Shift+F11', other: 'Control+Shift+F11' },
   { id: 'shift-f8', darwin: 'Shift+F8', other: 'Shift+F8' },
@@ -105,24 +99,6 @@ export function presetAccelerator(preset: ShortcutPreset, platform: string): str
 /** The default shortcut for a platform. */
 export function defaultHideShortcut(platform: string): string {
   return isDarwin(platform) ? DEFAULT_HIDE_SHORTCUT_DARWIN : DEFAULT_HIDE_SHORTCUT_OTHER;
-}
-
-/**
- * The presets to offer on `platform`, with duplicate accelerators removed.
- *
- * Only ever removes anything on Windows and Linux, where the default preset and
- * the explicit `Alt+Shift+W` one resolve to the same keys. Two radio items
- * carrying one accelerator would both show a dot, and clicking either would
- * appear to do nothing.
- */
-export function shortcutPresetsFor(platform: string): readonly ShortcutPreset[] {
-  const seen = new Set<string>();
-  return SHORTCUT_PRESETS.filter((preset) => {
-    const accelerator = presetAccelerator(preset, platform);
-    if (seen.has(accelerator)) return false;
-    seen.add(accelerator);
-    return true;
-  });
 }
 
 /** Modifier tokens Electron understands, and what each is called on screen. */

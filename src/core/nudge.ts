@@ -363,17 +363,17 @@ export class NudgeMachine {
     // bubble to take down, so it needs the `clear` — also when the new window
     // has already crossed a level itself, which is a new fact and not the old
     // bark's text changing in place. Whatever is queued then comes up.
-    if (retired) return this.dismiss(now);
+    if (retired) return this.dismiss();
 
     const events: NudgeEvent[] = [];
-    if (this.activeNudge === null) this.promote(now, events);
+    if (this.activeNudge === null) this.promote(events);
     return events;
   }
 
   /** The owner clicked/petted Walder: dismiss the current bark, show the next. */
-  onPet(now: number): NudgeEvent[] {
+  onPet(_now: number): NudgeEvent[] {
     if (this.activeNudge === null) return [];
-    return this.dismiss(now);
+    return this.dismiss();
   }
 
   /**
@@ -434,18 +434,18 @@ export class NudgeMachine {
     }
   }
 
-  private promote(_now: number, events: NudgeEvent[]): void {
+  private promote(events: NudgeEvent[]): void {
     const next = this.queue.shift();
     if (next === undefined) return;
     this.activeNudge = next;
     events.push({ type: 'show', nudge: next });
   }
 
-  private dismiss(now: number): NudgeEvent[] {
+  private dismiss(): NudgeEvent[] {
     const events: NudgeEvent[] = [{ type: 'clear' }];
     this.activeNudge = null;
 
-    if (this.queue.length > 0) this.promote(now, events);
+    if (this.queue.length > 0) this.promote(events);
     return events;
   }
 }

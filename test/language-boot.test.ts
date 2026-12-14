@@ -4,8 +4,17 @@
  * the first import of `index.ts` and imports nothing that calls `t()` itself;
  * a later import re-sort would otherwise freeze main in English silently.
  */
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+
+const boot = vi.hoisted(() => ({ path: '' }));
+vi.mock('electron', () => {
+  const app = { getPreferredSystemLanguages: () => ['en-US'] };
+  return { default: { app }, app };
+});
+vi.mock('../src/main/store-path', () => ({ walderStorePath: () => boot.path }));
 
 const SPECIFIER = /^import\s+(?:[^'"]*?from\s+)?['"]([^'"]+)['"]/gm;
 
@@ -19,16 +28,29 @@ describe('main language boot', () => {
     expect(importsOf('main/index.ts')[0]).toBe('./language-boot');
   });
 
-  it('imports only electron, node built-ins, store-path, core/strings and core/i18n', () => {
+  it('imports only electron, node built-ins, store-path, core/bom, core/strings and core/i18n', () => {
     expect(importsOf('main/language-boot.ts')).toEqual([
       'electron',
       'node:fs',
       './store-path',
+      '../core/bom',
       '../core/strings',
       '../core/i18n'
     ]);
     expect(importsOf('main/store-path.ts').every((s) => s.startsWith('node:'))).toBe(true);
     expect(importsOf('core/strings.ts')).toEqual(['./i18n']);
+    expect(importsOf('core/bom.ts')).toEqual([]);
+  });
+
+  // A file re-saved by a BOM-writing Windows tool: the store reads it, so the
+  // boot must too, or Walder starts in the system language for one launch.
+  it('reads the language from a settings file that starts with a byte-order mark', async () => {
+    boot.path = join(mkdtempSync(join(tmpdir(), 'walder-boot-')), 'walder.json');
+    writeFileSync(boot.path, `\uFEFF${JSON.stringify({ language: 'de' })}`, 'utf8');
+    vi.resetModules();
+    await import('../src/main/language-boot');
+    const { language } = await import('../src/core/strings');
+    expect(language()).toBe('de');
   });
 
   it('core/i18n/index.ts imports the tables and nothing else', () => {

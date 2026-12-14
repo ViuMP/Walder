@@ -6,7 +6,7 @@
  * in a temp directory, the store is opened again from disk, and a fresh
  * controller must read the same value back. Only `electron` is mocked.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { LANGUAGES } from '../src/core/i18n';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -230,6 +230,49 @@ describe('the settings writer', () => {
     expect(settings.set('stillMode', true)).toMatchObject({ ok: true, saved: false });
     expect(applied).toEqual([true]);
   });
+
+  // "Applied, but not saved" must mean applied everywhere: the window, the tray
+  // and the poller all read the store, so a failed write used to show the old
+  // value beside the dog doing the new one. POSIX modes only, so not on Windows.
+  it.skipIf(process.platform === 'win32')(
+    'a change it could not save is what every reader sees this run, and never reaches the file',
+    () => {
+      const store = createStore(dir);
+      store.set('size', 'medium');
+      const file = join(dir, 'walder.json');
+      const before = readFileSync(file, 'utf8');
+      const heard: string[] = [];
+      const settings = controller(store);
+      settings.onChange((key, all) => heard.push(`${key}=${all.size}`));
+
+      chmodSync(file, 0o400);
+      chmodSync(dir, 0o500);
+      try {
+        expect(settings.set('size', 'large')).toMatchObject({ ok: true, saved: false });
+        expect(store.get('size')).toBe('large');
+        expect(settings.snapshot().size).toBe('large');
+        expect(heard).toEqual(['size=large']);
+        expect(readFileSync(file, 'utf8')).toBe(before);
+      } finally {
+        chmodSync(dir, 0o700);
+        chmodSync(file, 0o600);
+      }
+
+      // A refusal that is not a failed write is not remembered.
+      expect(() => store.set('stillMode', 'yes' as never)).toThrow();
+      expect(store.get('stillMode')).toBe(false);
+
+      // Another key saves; the unsaved size stays out of the file and in memory.
+      expect(settings.set('barkSound', true)).toMatchObject({ ok: true, saved: true });
+      expect(JSON.parse(readFileSync(file, 'utf8')).size).toBe('medium');
+      expect(store.get('size')).toBe('large');
+
+      // Saving the key itself ends the memory: the file is the truth again.
+      expect(settings.set('size', 'small')).toMatchObject({ ok: true, saved: true });
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), size: 'medium' }));
+      expect(store.get('size')).toBe('medium');
+    }
+  );
 
   it('keeps going when a side effect throws', () => {
     const settings = controller(createStore(dir), {
