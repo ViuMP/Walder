@@ -36,7 +36,9 @@ afterEach(() => {
 
 /** A fake home and where Cursor's state file would sit in it (the Linux layout). */
 function fakeHome(): { home: string; path: string } {
-  const home = mkdtempSync(join(tmpdir(), 'walder-cursor-db-'));
+  // A space and a `#` in the path, as the real one has "Application Support":
+  // the reader opens some files by `file:` URL, where both must be escaped.
+  const home = mkdtempSync(join(tmpdir(), 'walder-cursor-db #'));
   homes.push(home);
   const path = cursorStatePath({ platform: 'linux', homedir: () => home });
   if (path === null) throw new Error('no Cursor state path for linux');
@@ -59,6 +61,13 @@ function stateDb(
   }
   if (opts.keepOpen === true) open.push(db);
   else db.close();
+}
+
+const hash = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex');
+
+function nodeAtLeast(major: number, minor: number): boolean {
+  const [ma = 0, mi = 0] = process.versions.node.split('.').map(Number);
+  return ma > major || (ma === major && mi >= minor);
 }
 
 const read = (home: string): ReturnType<typeof readCursorCredentials> =>
@@ -94,22 +103,42 @@ describe('readCursorCredentials against a real state.vscdb', () => {
     // it lands. The committed row sits in the -wal file, not yet checkpointed.
     const { home, path } = fakeHome();
     stateDb(path, { ItemTable: { [CURSOR_TOKEN_KEY]: FAKE_TOKEN } }, { wal: true, keepOpen: true });
+    const filesBefore = readdirSync(dirname(path)).sort();
     expect(await read(home)).toEqual({ accessToken: FAKE_TOKEN });
+    expect(readdirSync(dirname(path)).sort()).toEqual(filesBefore);
   });
 
-  it('never writes to the file it reads', async () => {
+  it('leaves a rollback-journal database byte-identical, with nothing new beside it', async () => {
     // Rollback-journal mode, so any write at all would leave the main file
     // changed or a -journal beside it.
     const { home, path } = fakeHome();
     stateDb(path, { ItemTable: { [CURSOR_TOKEN_KEY]: FAKE_TOKEN } });
-    const hash = (): string => createHash('sha256').update(readFileSync(path)).digest('hex');
-    const before = hash();
+    const before = hash(path);
     const filesBefore = readdirSync(dirname(path)).sort();
 
     expect(await read(home)).toEqual({ accessToken: FAKE_TOKEN });
-    expect(hash()).toBe(before);
+    expect(hash(path)).toBe(before);
     expect(readdirSync(dirname(path)).sort()).toEqual(filesBefore);
   });
+
+  // Node takes a `file:` URL here from 22.15; before that the reader falls back
+  // to the plain read-only open, which leaves the two files this case looks for.
+  it.runIf(nodeAtLeast(22, 15))(
+    'leaves a WAL database whose editor has closed byte-identical, with no -wal or -shm beside it',
+    async () => {
+      // Cursor's own file is WAL. A plain read-only open of one with no writer
+      // left creates `-wal` and `-shm` beside it and leaves them there.
+      const { home, path } = fakeHome();
+      stateDb(path, { ItemTable: { [CURSOR_TOKEN_KEY]: FAKE_TOKEN } }, { wal: true });
+      const before = hash(path);
+      const filesBefore = readdirSync(dirname(path)).sort();
+      expect(filesBefore).toEqual(['state.vscdb']);
+
+      expect(await read(home)).toEqual({ accessToken: FAKE_TOKEN });
+      expect(hash(path)).toBe(before);
+      expect(readdirSync(dirname(path)).sort()).toEqual(filesBefore);
+    }
+  );
 
   it('is null with neither table, a missing row, an empty value, or a file that is not SQLite', async () => {
     const neither = fakeHome();
