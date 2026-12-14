@@ -1623,7 +1623,8 @@ function start(): void {
    * crash in a callback nobody is watching.
    *
    * A failure here is not reported to the owner and does not stop anything: the
-   * menu's `Shortcut ▸` submenu shows what happened, and `apply` never throws.
+   * Shortcut field on the Walder window's Visibility page shows what happened (the
+   * menu's Hide when idle item then shows no keys), and `apply` never throws.
    */
   shortcut = createShortcutBinder({
     // The keys toggle the *mode*, the same thing the checkbox does — not "hide
