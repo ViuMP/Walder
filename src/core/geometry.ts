@@ -886,6 +886,15 @@ export function frameMetrics(scale: number, standBox: BoxSize, shift = 0): Overl
 }
 
 /**
+ * The bubble's centre, in device px of a window `viewWidth` device px wide:
+ * his, which is the frame's centre plus `shift` (CSS px), as `spriteLayout`
+ * puts him.
+ */
+export function bubbleCentreDevice(viewWidth: number, shift: number, dpr: number): number {
+  return Math.round(viewWidth / 2 + shift * dpr);
+}
+
+/**
  * Where the dog stands in his frame (`frameMetrics`), for a resting window
  * whose left edge is `restX`, on a display whose work area spans `area`: the
  * `shift` that puts the frame on that work area.
@@ -1113,14 +1122,14 @@ export function drawnInkInset(input: DrawnInkInput): Required<RectInset> {
  * wake-up resize already gives:
  *
  *  - **Bottom kept.** The dog stands on the window's bottom edge in every box,
- *    and `resize` holds that edge still when he changes box, so the standing
- *    window he would wake into has the same bottom.
+ *    and every box is drawn in the one frame, so the standing window he would
+ *    wake into has the same bottom.
  *  - **Frame undone.** The window's left edge sits `bubbleExtra` (the frame's
  *    side room) plus `shift` (where he stands in it) left of the dog's
  *    resting window, so both are added back.
- *  - **Left edge otherwise kept**, matching `resize`, which anchors the left
- *    edge on a box change. (A scale change can keep the right edge instead,
- *    2026-11-14, but this never crosses scales: `rest` is at the current one.)
+ *  - **Left edge otherwise kept**: a box change does not move the frame. (A
+ *    scale change can keep the right edge instead, 2026-11-14, but this never
+ *    crosses scales: `rest` is at the current one.)
  */
 export function restingRect(rect: Rect, current: OverlayMetrics, rest: OverlayMetrics): Rect {
   return {

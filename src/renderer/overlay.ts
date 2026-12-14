@@ -80,6 +80,7 @@ import {
   BUBBLE_EAR_ROWS,
   bubbleBoxAt,
   bubbleBoxSpace,
+  bubbleCentreDevice,
   bubbleFontPx,
   bubbleTop,
   deviceExtent,
@@ -1018,7 +1019,7 @@ function layoutBubble(
   // where it does not. The tail is drawn at `centre` clamped into the box, and
   // the dog's centre is always on screen, so it still points at him. His
   // centre is the window's plus `shift`, where he stands in the frame.
-  const centre = Math.round(viewWidth / 2 + shift * dpr);
+  const centre = bubbleCentreDevice(viewWidth, shift, dpr);
   const boxX = Math.max(minX, Math.min(Math.round(centre - boxWidth / 2), maxX - boxWidth));
   // Resting on the reserve, or started at the area's top; a box pushed down onto
   // his head has no tail, and one come down over his box no `?` (`bubbleBoxAt`).

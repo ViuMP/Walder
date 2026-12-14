@@ -19,6 +19,7 @@ import {
   bubbleReservePx,
   BUBBLE_EXTRA_MAX_PX,
   FRAME_SIDE_PX,
+  bubbleCentreDevice,
   frameMetrics,
   frameShift,
   bottomRightOf,
@@ -1870,6 +1871,54 @@ const colsBetween = (
  * every bubble Walder says in any language, every box of the sheet, `…zzz`,
  * at every size, display scale factor and spot.
  */
+/*
+ * The renderer's half of `shift` (the frame placed on screen): `spritePlacement`
+ * hands it to `spriteLayout`, `applyMode` takes it from `mode:set`, and
+ * `layoutBubble` centres the bubble with `bubbleCentreDevice`. A wrong sign or
+ * unit shows at once at home as a dog drawn off his column.
+ */
+describe("the renderer's shift: he and his bubble are drawn where main says he stands", () => {
+  const stand: BoxSize = { width: 72, height: 72 };
+  it('draws him centred on his column, and the bubble over him, at every shift, size and device ratio', () => {
+    for (const scale of [1, 2, 3]) {
+      for (const dpr of [1, 1.25, 1.5, 2, 2.25, 3]) {
+        for (const shift of [-120, -61, -8, 0, 4, 37, 104, 120]) {
+          const frame = frameMetrics(scale, stand, shift);
+          const pixelScale = devicePixelScale(scale, dpr, spriteFit(scale, stand));
+          const layout = spriteLayout({
+            viewWidth: frame.width,
+            viewHeight: frame.height,
+            box: stand,
+            scale,
+            pixelScale,
+            dpr,
+            shift
+          });
+          const label = `@${scale}x dpr ${dpr} shift ${shift}`;
+          // His centre, in CSS px of the window: the frame's centre plus shift
+          // (main's column: `restingRect` is bubbleExtra + shift in).
+          const spriteCentre = layout.device.x + (stand.width * pixelScale) / 2;
+          const column = restingRect({ x: 0, y: 0, width: frame.width, height: frame.height }, frame, boxMetrics(scale, stand, true, 0));
+          expect(Math.abs(spriteCentre / dpr - (column.x + column.width / 2)), label).toBeLessThanOrEqual(1);
+          // The bubble's centre is his, to the device pixel.
+          const centre = bubbleCentreDevice(Math.round(frame.width * dpr), shift, dpr);
+          expect(Math.abs(centre - spriteCentre), label).toBeLessThanOrEqual(1);
+        }
+      }
+    }
+  });
+
+  it('is wired in the page: placement, mode:set and the bubble all read it', () => {
+    const src = readText(fileURLToPath(new URL('../src/renderer/overlay.ts', import.meta.url)));
+    const placement = src.slice(src.indexOf('function spritePlacement('), src.indexOf('function resizeCanvas('));
+    expect(placement).toMatch(/\bshift\b/);
+    const mode = src.slice(src.indexOf('function applyMode('));
+    expect(mode.slice(0, mode.indexOf('\n}'))).toMatch(/shift = mode\.shift/);
+    const bubble = src.slice(src.indexOf('function layoutBubble('), src.indexOf('/** What `layoutBubble` decided'));
+    expect(bubble).toMatch(/bubbleCentreDevice\(viewWidth, shift, dpr\)/);
+  });
+});
+
 describe('the frame holds every bubble, every box and …zzz', () => {
   const sheet = validateSheet(shipped);
   const side = Math.max(

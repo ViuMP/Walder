@@ -1159,9 +1159,9 @@ describe('a size or box change at the screen corner', () => {
     expect(rest(overlay.win.getBounds()).x).toBe(flush);
     overlay.applyBox('stand');
     expect(rest(overlay.win.getBounds()).x).toBe(flush);
-    // Nothing put him anywhere, so nothing was saved: the next launch pulls
-    // him in from the old spot the same way.
-    expect(savedAt(store)).toEqual({ x: parkedX, y: 500 });
+    // A box change saves where he stands (as every build before the fixed
+    // frame did): the spot the launch pulled him in to.
+    expect(savedAt(store)).toEqual({ x: flush, y: 500 });
   });
 });
 
@@ -3123,7 +3123,7 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       });
       expect(savedAt(store)).toEqual({ x: 600, y: bottom - medium.height - 2 });
 
-      // A box change moves nothing and saves nothing: the frame is the same.
+      // A box change moves nothing, and saves the same spot again.
       overlay.applyBox('sleep');
       expect(rest(overlay.win.getBounds())).toMatchObject({ x: 600, y: bottom - medium.height - 2 });
       expect(savedAt(store)).toEqual({ x: 600, y: bottom - medium.height - 2 });
@@ -3580,14 +3580,17 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       expect(savedAt(store, keyOf(second))).toEqual({ x: 2500, y: 600 });
     });
 
-    it('a display added, with him inside already: no window call and nothing saved', () => {
+    it('a display added, with him inside already: he does not move and nothing is saved', () => {
       const store = fakeStore();
       const overlay = createOverlay(store, SMALL, BOXES, NO_GAP);
       const b = { ...rest(overlay.win.getBounds()) };
       host.displays = [DISPLAY, display(2, { x: 1440, y: 0, width: 1920, height: 1080 })];
       host.calls.length = 0;
       fire('display-added');
-      expect(host.calls).toEqual([]);
+      // At home the frame stopped at the right edge; that edge is a seam now,
+      // so the frame is centred on him again (one move), and he stays put.
+      expect(host.calls).toEqual(['move']);
+      expect(overlay.currentMode().shift).toBe(0);
       expect(rest(overlay.win.getBounds())).toEqual(b);
       expect(store.get('positions')).toEqual({});
     });
@@ -3970,6 +3973,85 @@ describe('inside the screen, on every path (owner, 2026-11-16)', () => {
       });
     });
   });
+
+  /*
+   * The fixed frame's placement (review of phase A, 2026-12-14). Each case
+   * failed on the first version of the frame.
+   */
+  describe('the fixed frame is placed on screen without a jump', () => {
+    it('crosses a seam between two displays with no jump of the frame or of him (F1)', () => {
+      const left = display(61, { x: 0, y: 0, width: 1440, height: 900 });
+      const right = display(62, { x: 1440, y: 0, width: 1440, height: 900 });
+      host.displays = [left, right];
+      const overlay = createOverlay(storeAt({ x: 1200, y: 400 }, keyOf(left)), SMALL, BOXES, NO_GAP);
+      overlay.dragStart();
+      let was = { x: overlay.win.getBounds().x, shift: overlay.currentMode().shift };
+      for (let dx = 4; dx <= 600; dx += 4) {
+        overlay.dragMove(dx, 0);
+        const now = { x: overlay.win.getBounds().x, shift: overlay.currentMode().shift };
+        expect(Math.abs(now.shift - was.shift), `at +${dx}`).toBeLessThanOrEqual(4);
+        expect(Math.abs(now.x - was.x), `at +${dx}`).toBeLessThanOrEqual(4);
+        was = now;
+      }
+      overlay.dragEnd();
+      // Across the seam the frame overhangs the display he left by no more
+      // than its side room.
+      const b = overlay.win.getBounds();
+      expect(1440 - b.x).toBeLessThanOrEqual(HOLD + 88);
+    });
+
+    it('does not step back and forth in an edge-zone drag at 125 %, and lands on the device grid at the drop (F2)', () => {
+      DISPLAY.scaleFactor = 1.25;
+      const overlay = createOverlay(storeAt({ x: 1240, y: 400 }), SMALL, BOXES, NO_GAP);
+      overlay.dragStart();
+      let x = overlay.win.getBounds().x;
+      for (let dx = 1; dx <= 60; dx++) {
+        overlay.dragMove(dx, 0);
+        const now = overlay.win.getBounds().x;
+        // Dragged right, the window never moves left.
+        expect(now, `at +${dx}`).toBeGreaterThanOrEqual(x);
+        x = now;
+      }
+      overlay.dragMove(57, 0);
+      overlay.dragEnd();
+      expect(Number.isInteger(overlay.currentMode().shift * 1.25)).toBe(true);
+      expect(rest(overlay.win.getBounds()).x).toBe(1240 + 57);
+    });
+
+    it('matches a sleeping dog to the display his ink is on, not the one the frame reaches (F3)', () => {
+      const upper = display(63, { x: 0, y: 0, width: 1440, height: 900 });
+      const lower = display(64, { x: 0, y: 900, width: 1440, height: 900 });
+      host.displays = [upper, lower];
+      // The frame's bottom 59 px below the seam: the sleeping box (58 tall) wholly
+      // on the lower display, 61 of the frame's 120 rows on the upper one.
+      const overlay = createOverlay(storeAt({ x: 600, y: 839 }, keyOf(lower)), SMALL, BOXES, NO_GAP);
+      overlay.applyBox('sleep');
+      const b = overlay.win.getBounds();
+      expect(b.y + b.height).toBe(959);
+      expect(overlay.standingDisplay()).toEqual(lower.bounds);
+    });
+
+    it('saves his spot on a box change, so a new display key gets it as before (F4)', () => {
+      const store = storeAt({ x: 600, y: 400 });
+      const overlay = createOverlay(store, SMALL, BOXES, NO_GAP);
+      // The resolution changes around him and he stays inside: a new key.
+      const changed = display(1, { x: 0, y: 0, width: 1680, height: 1050 }, 1, { x: 0, y: 25, width: 1680, height: 1025 });
+      host.displays = [changed];
+      metricsChanged();
+      expect(savedAt(store, keyOf(changed))).toBeUndefined();
+      overlay.applyBox('sleep');
+      expect(savedAt(store, keyOf(changed))).toEqual({ x: 600, y: 400 });
+    });
+
+    it('places the frame again when the work area shrinks at a side he stays inside (F5)', () => {
+      const overlay = createOverlay(storeAt({ x: 1240, y: 400 }), SMALL, BOXES, NO_GAP);
+      const before = rest(overlay.win.getBounds());
+      DISPLAY.workArea = { x: 0, y: 25, width: 1340, height: 875 };
+      metricsChanged();
+      const b = overlay.win.getBounds();
+      expect(rest(b)).toEqual(before);
+      expect(b.x + b.width).toBeLessThanOrEqual(1340);
+    });
 });
 
 /**
@@ -5319,6 +5401,7 @@ describe.each(['win32', 'darwin'] as const)('a size change on %s waits for a bla
     const relaunched = host.built.at(-1) as Record<string, unknown>;
     expect({ x: Number(relaunched['x']) + HOLD + (latest?.currentMode().shift ?? 0), y: relaunched['y'] }).toEqual(saved);
   });
+  });
 });
 
 /**
@@ -6180,13 +6263,15 @@ describe('the fixed frame: a bark, a box or …zzz does not resize the window', 
     }
   });
 
-  it('keeps the window off the display to the right of his, flush and at home', () => {
+  it('keeps him where he was beside a display to the right of his, flush and at home', () => {
     // Flush right at Medium on his 100 % display, a 125 % display beside it:
     // measured at 125 % his drawn ink would be wider and the clamp would pull
-    // him in. The same rect as with the one display is the proof, and the
-    // frame reaches no further over the seam than his box does.
+    // him in. The same resting rect as with the one display is the proof. The
+    // frame is centred on him across the seam (a side that borders another
+    // display is not an edge), so it reaches over by its side room at most,
+    // under the 216 px the held window reached.
     const alone = createOverlay(at({ x: 5000, y: 400 }), SCALE_BY_SIZE.medium, BOXES, NO_GAP);
-    const flush = { ...alone.win.getBounds() };
+    const flush = { ...rest(alone.win.getBounds()) };
     const next = {
       id: 2,
       bounds: { x: 1440, y: 0, width: 1920, height: 1080 },
@@ -6194,18 +6279,20 @@ describe('the fixed frame: a bark, a box or …zzz does not resize the window', 
       scaleFactor: 1.25
     };
     host.displays = [DISPLAY, next];
-    const beside = createOverlay(at({ x: rest(flush).x, y: 400 }), SCALE_BY_SIZE.medium, BOXES, NO_GAP);
-    expect(beside.win.getBounds()).toEqual(flush);
-    expect(flush.x + flush.width - next.bounds.x).toBeLessThanOrEqual(inkInset(boxMetrics(SCALE_BY_SIZE.medium, BOXES.stand, true, 0)).right);
+    const beside = createOverlay(at({ x: flush.x, y: 400 }), SCALE_BY_SIZE.medium, BOXES, NO_GAP);
+    const placed = beside.win.getBounds();
+    expect(rest(placed)).toEqual(flush);
+    const restRight = inkInset(boxMetrics(SCALE_BY_SIZE.medium, BOXES.stand, true, 0)).right;
+    expect(placed.x + placed.width - next.bounds.x).toBeLessThanOrEqual(HOLD + restRight);
     beside.applySize(SCALE_BY_SIZE.small);
     beside.applySize(SCALE_BY_SIZE.medium);
-    expect(beside.win.getBounds()).toEqual(flush);
+    expect(rest(beside.win.getBounds())).toEqual(flush);
 
     const area = DISPLAY.workArea;
     for (const size of ['small', 'medium', 'large'] as const) {
       const overlay = createOverlay(fakeStore(), SCALE_BY_SIZE[size], BOXES, NO_GAP);
       const b = { ...overlay.win.getBounds() };
-      expect(b.x + b.width, size).toBe(next.bounds.x);
+      expect(b.x + b.width - next.bounds.x, size).toBeLessThanOrEqual(HOLD);
       expect(rest(b).x + rest(b).width, size).toBe(area.x + area.width - 16);
       const other = SCALE_BY_SIZE[size === 'large' ? 'small' : 'large'];
       overlay.applySize(other);

@@ -341,9 +341,13 @@ export function createOverlay(
    * the clamp are the same.
    */
   const columnOf = (rect: Rect, m: OverlayMetrics): Rect => ({
-    ...rect,
     x: rect.x + m.bubbleExtra + (m.shift ?? 0),
-    width: rect.width - 2 * m.bubbleExtra
+    // Below the bubble reserve: asleep, the frame reaches 58-88 px above his
+    // ink, and matched on its whole height a dog whose ink is wholly on the
+    // lower of two stacked displays was put on the upper one.
+    y: rect.y + m.bubbleReserve,
+    width: rect.width - 2 * m.bubbleExtra,
+    height: rect.height - m.bubbleReserve
   });
   const displayOf = (rect: Rect, m: OverlayMetrics) => screen.getDisplayMatching(columnOf(rect, m));
   /**
@@ -469,15 +473,47 @@ export function createOverlay(
 
   /**
    * Where he stands in a frame at `nextScale` whose resting window's left edge
-   * is `restX` and top `restY`: on the work area of the display that resting
-   * window is on (`frameShift`), so the frame does not hang off it. Kept as it
-   * is when there is no display to ask.
+   * is `restX` and top `restY`: on the work area of the display his box is on
+   * (`frameShift`), so the frame does not hang off it. Kept as it is when
+   * there is no display to ask.
+   *
+   * A side that borders another display is not an edge: the span runs on to
+   * that display's far side, so near a seam the frame stays centred on him
+   * and a drag across it moves the frame with him. Stopped at the seam, the
+   * shift flipped from +120 to -120 in one drag step, and the window moved
+   * 240 px a frame before the renderer drew him there (review, F1). The frame
+   * then covers the neighbour by its side room at most, as main's 216 px did.
+   *
+   * While dragging the shift is not put on the device grid (step 1): on the
+   * grid at 125 % the window stepped back 3 px every 4 px of an edge-zone
+   * drag while he stepped forward 4 (F2). `dragEnd` puts it on the grid once.
    */
+  // Declared before `shiftAt`, which the launch calls and which reads it.
+  let dragging = false;
   const shiftAt = (nextScale: number, restX: number, restY: number, kept: number): number => {
-    if (screen.getAllDisplays().length === 0) return kept;
+    const displays = screen.getAllDisplays();
+    if (displays.length === 0) return kept;
     const rest = restFor(nextScale);
-    const display = screen.getDisplayMatching({ x: restX, y: restY, width: rest.width, height: rest.height });
-    return frameShift(restX, frameFor(nextScale, 0), display.workArea, display.scaleFactor);
+    const body = {
+      x: restX,
+      y: restY + rest.bubbleReserve,
+      width: rest.width,
+      height: rest.height - rest.bubbleReserve
+    };
+    const display = screen.getDisplayMatching(body);
+    const area = display.workArea;
+    let left = area.x;
+    let right = area.x + area.width;
+    for (const other of displays) {
+      const rowsMeet = other.bounds.y < body.y + body.height && body.y < other.bounds.y + other.bounds.height;
+      if (other.id === display.id || !rowsMeet) continue;
+      if (other.bounds.x + other.bounds.width === display.bounds.x) left = Math.min(left, other.workArea.x);
+      if (other.bounds.x === display.bounds.x + display.bounds.width) {
+        right = Math.max(right, other.workArea.x + other.workArea.width);
+      }
+    }
+    const span = { ...area, x: left, width: right - left };
+    return frameShift(restX, frameFor(nextScale, 0), span, dragging ? 1 : display.scaleFactor);
   };
 
   // The saved point is the *resting* window's top-left (`remember`), so it is
@@ -701,7 +737,6 @@ export function createOverlay(
 
   let ignoring = false;
   let forceInteractive = store.get('forceInteractive') === true;
-  let dragging = false;
   let dragOrigin: Rect | null = null;
   /**
    * Has this press changed his place, at any point? With `dragTravel`, what
@@ -1114,6 +1149,11 @@ export function createOverlay(
       }
       vlog('moved back inside the screen ->', { x: moved.x, y: moved.y });
       remember(moved);
+    } else {
+      // Inside, but the work area may have changed at a side (a Dock or
+      // taskbar there, a resolution change): the frame is placed on it again.
+      // A move only when the shift changes; his resting window stays put.
+      placeAt(b.x, b.y, { ...b, width: askedSize.width, height: askedSize.height });
     }
     // Chokepoint 2 of 5, and unconditional: this also runs on
     // `display-metrics-changed`, where the window has not moved at all but the
@@ -1611,18 +1651,24 @@ export function createOverlay(
       if (!dragging && !win.isDestroyed() && screen.getAllDisplays().length > 0) {
         const b = win.getBounds();
         const inside = insideNow(b);
-        if (inside.x !== b.x || inside.y !== b.y) {
+        const moved = inside.x !== b.x || inside.y !== b.y;
+        // Unmoved, saved in the size that was asked, as `resize` saves.
+        let at = { ...b, width: askedSize.width, height: askedSize.height };
+        if (moved) {
           const q = settleFor(b, currentMetrics, currentScale, metricsBox);
-          const at = { ...b, ...xy(placeAt(q.x, q.y)) };
+          at = { ...b, ...xy(placeAt(q.x, q.y)) };
           vlog(`box ${nextBox}: moved inside the screen ->`, { x: at.x, y: at.y });
-          // Caught for the same reason as in `resize`: he has been moved.
-          try {
-            remember(at);
-          } catch (error) {
-            warn('overlay: could not save the position after a box change:', error);
-          }
-          syncFacing();
         }
+        // Saved on every box change, moved or not, as before the fixed frame:
+        // a display whose key changed under him (a resolution change he
+        // stayed inside) gets his spot at the next sleep or wake, not only at
+        // the next drag (review, F4). Caught as in `resize`.
+        try {
+          remember(at);
+        } catch (error) {
+          warn('overlay: could not save the position after a box change:', error);
+        }
+        if (moved) syncFacing();
       }
       // The renderer picks its animation from the box, and `mode:set` is the one
       // message that carries it — sending it here means a box change is a single
@@ -1915,6 +1961,10 @@ export function createOverlay(
         dropped = { ...live, ...xy(placeAt(dropped.x, dropped.y)) };
         put = true;
         vlog('drag end: moved back inside the screen ->', { x: dropped.x, y: dropped.y });
+      } else if (put) {
+        // The drag left the shift off the device grid (`shiftAt`); put on it
+        // here, his resting window kept. A move only at a fractional scale.
+        dropped = { ...live, ...xy(placeAt(live.x, live.y, { ...live, ...askedSize })) };
       }
       // His side of the screen is decided, and his spot saved, where he is
       // *put*, and a pet does not put him anywhere (2026-11-19, Windows QA
