@@ -25,7 +25,10 @@ stops if `docs/HANDBOOK.html` is missing (rebuild it with
 `python3 docs/handbook/build_walder.py`) or if an installer named for this
 version was not packed from the current build (its unpacked app in
 `release/` is missing, of another version, newer than it, or built from other
-code than `out/`; rebuild it, or delete it to publish without it), and it uploads each installer a
+code than `out/`; rebuild it, or delete it to publish without it). A Windows
+installer built elsewhere (the CI artifact, a PC) has nothing here to be
+compared with: name it with `npm run release -- --accept
+Walder-<version>-win-x64.exe` (try it with `--dry-run` first). It uploads each installer a
 second time under a version-less name (`Walder-mac-arm64.dmg`,
 `Walder-mac-x64.dmg`, `Walder-win-x64.exe`), which is what the
 `releases/latest/download/…` links in the root `README.md` and `INSTALL.md`
