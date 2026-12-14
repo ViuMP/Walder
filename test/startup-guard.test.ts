@@ -101,17 +101,20 @@ describe('main/index.ts', () => {
     expect(source).toMatch(/onFailure:\s*\(\)\s*=>\s*\{?\s*startupFailed = true/);
   });
 
-  it('checks the recorded hook offer first, stands down when it is not due or on Quit, and leaves the record to the box', () => {
+  it('checks the recorded hook offer first, stands down when it is not due, when no port is bound or on Quit, and leaves the record to the box', () => {
     const start = source.indexOf('async function offerHooksOnFirstLaunch');
     const offer = source.slice(start, source.indexOf('\n}\n', start));
     // The whole body after the directory check, in order: already asked (at a
     // launch or from the menu) → withdraw this tool's beat if the file now
-    // answers it, and nothing more; the wait and this tool's file, not due →
-    // withdraw its beat and return; Quit → return; then straight to the box.
+    // answers it, and nothing more; this launch bound no port → return before
+    // anything is recorded, so the offer is kept for a launch with a port to
+    // aim a hook at; the wait and this tool's file, not due → withdraw its beat
+    // and return; Quit → return; then straight to the box.
     expect(offer).toMatch(
-      /if \(store\.get\('hooksOffered'\)\?\.\[tool\] === true\) \{\s*(?:\/\/[^\n]*\s*)*withdrawHookNotices\(tool\);\s*return;\s*\}\s*if \(!\(await hookOfferDue\(oneHookDialogAtATime, \(\) => hookStatus\(\)\[tool\]\)\)\) \{\s*vlog\([^;]*;\s*(?:\/\/[^\n]*\s*)*withdrawHookNotices\(tool\);\s*return;\s*\}\s*(?:\/\/[^\n]*\s*)*if \(quitting\) return;\s*vlog\([^;]*;\s*(?:\/\/[^\n]*\s*)*if \(tool === 'claude'\) await applyClaudeHooks\(false, true\);\s*else await applyCodexHooks\(false, true\);$/
+      /if \(store\.get\('hooksOffered'\)\?\.\[tool\] === true\) \{\s*(?:\/\/[^\n]*\s*)*withdrawHookNotices\(tool\);\s*return;\s*\}\s*if \(hookServer\?\.port === null\) \{\s*vlog\([^;]*;\s*return;\s*\}\s*(?:\/\/[^\n]*\s*)*if \(!\(await hookOfferDue\(oneHookDialogAtATime, \(\) => hookStatus\(\)\[tool\]\)\)\) \{\s*vlog\([^;]*;\s*(?:\/\/[^\n]*\s*)*withdrawHookNotices\(tool\);\s*return;\s*\}\s*(?:\/\/[^\n]*\s*)*if \(quitting\) return;\s*vlog\([^;]*;\s*(?:\/\/[^\n]*\s*)*if \(tool === 'claude'\) await applyClaudeHooks\(false, true\);\s*else await applyCodexHooks\(false, true\);$/
     );
     expect(offer).not.toContain('store.set(');
+    expect(offer).not.toContain('recordHookOffer(');
     expect(source).toMatch(/app\.on\('before-quit', \(\) => \{\s*quitting = true;/);
   });
 

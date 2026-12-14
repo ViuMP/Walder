@@ -801,8 +801,11 @@ function hookStatus(): HookInstallStatuses {
  * to be dropped then, for good), and then the hook file is read again: that
  * dialog, a hand edit or another copy may have installed the hooks meanwhile;
  * then that tool's beat is taken down too. A Quit during the wait stands it
- * down as well. A skipped offer records nothing. Already asked, the offer only
- * takes down a beat that an install made outside Walder has answered.
+ * down as well. So does a launch whose listener bound no port: the Install
+ * could only fail (`inAppHookPort`), so the offer is kept for a launch that
+ * has a port to aim the hooks at. A skipped offer records nothing. Already
+ * asked, the offer only takes down a beat that an install made outside Walder
+ * has answered.
  * `hookOfferDue` is tested in `hook-question.test.ts`.
  *
  * **The rest is not unit-tested, and deliberately so.** Everything else it
@@ -824,6 +827,10 @@ async function offerHooksOnFirstLaunch(tool: 'claude' | 'codex'): Promise<void> 
   if (store.get('hooksOffered')?.[tool] === true) {
     // Already asked; an install made outside Walder since still answers the beat on screen.
     withdrawHookNotices(tool);
+    return;
+  }
+  if (hookServer?.port === null) {
+    vlog(`not offering the ${tool} hook install: this launch bound no hook port, so it waits for a launch that does`);
     return;
   }
   if (!(await hookOfferDue(oneHookDialogAtATime, () => hookStatus()[tool]))) {
