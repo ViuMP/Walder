@@ -325,6 +325,45 @@ describe('createLocalTokenScanner', () => {
   });
 
   /**
+   * The midnight reset (row 41, 03b row 8). The mtime filter alone already
+   * drops a file last written yesterday, so the reset only matters for a file
+   * that is unchanged across midnight *and* stamped at or after it — read a
+   * moment early, by a clock a little behind the file system's. Its cached
+   * total still counts yesterday's lines, and only the reset throws it away.
+   * Both files keep their mtime and size between the two scans, so nothing but
+   * the reset can change the answer.
+   */
+  it('drops yesterday from an unchanged file once midnight rolls over', () => {
+    const home = fakeHome();
+    const midnight = new Date(2026, 8, 12, 0, 0, 0).getTime();
+    const stampedAfter = midnight + 10_000;
+    let clock = midnight - 30_000;
+    const scanner = createLocalTokenScanner({ home, now: () => clock });
+    transcript(
+      home,
+      '.claude/projects/x/a.jsonl',
+      [
+        claudeLine('msg_y', 'req_y', { output_tokens: 100 }, new Date(midnight - 60_000).toISOString()),
+        claudeLine('msg_t', 'req_t', { output_tokens: 7 }, new Date(midnight + 5_000).toISOString())
+      ],
+      stampedAfter
+    );
+    transcript(
+      home,
+      '.codex/sessions/2026/09/12/b.jsonl',
+      [
+        codexLine(300, new Date(midnight - 60_000).toISOString()),
+        codexLine(20, new Date(midnight + 5_000).toISOString())
+      ],
+      stampedAfter
+    );
+
+    expect(scanner.totals()).toEqual({ claude: 107, chatgpt: 320 });
+    clock = midnight + 60_000;
+    expect(scanner.totals()).toEqual({ claude: 7, chatgpt: 20 });
+  });
+
+  /**
    * The scanner reads another app's own files — Claude Code's and Codex's
    * transcripts — and never has a reason to write to them. `totals()` must be
    * provably read-only: mtime, size *and* content hash of every transcript,
