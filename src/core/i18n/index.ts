@@ -119,7 +119,7 @@ export function parseLanguage(value: unknown): Language {
 /**
  * The language of one BCP 47 tag from the OS, or `null` when Walder has none
  * for it. Chinese is Simplified only: `zh-TW`, `zh-HK` and `zh-Hant*` are
- * skipped, so a Traditional reader gets his next preference rather than a
+ * skipped (an explicit `Hans` script wins over the region), so a Traditional reader gets his next preference rather than a
  * script he did not ask for. Norwegian and Swedish are not Danish.
  */
 export function languageOfTag(tag: string): Language | null {
@@ -127,6 +127,8 @@ export function languageOfTag(tag: string): Language | null {
   const parts = lower.split('-');
   const base = parts[0] ?? '';
   if (base === 'zh') {
+    // An explicit Hans script wins over any region (zh-Hans-HK is Simplified).
+    if (parts.includes('hans')) return 'zh-CN';
     if (parts.includes('hant') || parts.includes('tw') || parts.includes('hk') || parts.includes('mo')) {
       return null;
     }

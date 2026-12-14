@@ -11,7 +11,7 @@
  * passes `app.getPath('logs')`. That is what makes this testable at all.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -24,6 +24,11 @@ import {
 } from '../src/main/log-file';
 import { REDACTED, setLogSink, setVerbose, verbose, vlog, warn } from '../src/main/log';
 
+vi.mock(import('node:fs'), async (importOriginal) => {
+  const fs = await importOriginal();
+  return { ...fs, renameSync: vi.fn(fs.renameSync) };
+});
+
 let dir: string;
 
 beforeEach(() => {
@@ -34,6 +39,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
   setLogSink(null);
   setVerbose(false);
+  vi.mocked(renameSync).mockReset();
   vi.restoreAllMocks();
 });
 
@@ -72,20 +78,44 @@ describe('createFileLog', () => {
     expect(existsSync(gen(3))).toBe(false);
   });
 
-  it('retries the rotation on the next line when the rename was blocked (audit S3)', () => {
-    // A non-empty folder where generation 1 should go blocks the rename, the
-    // way a Windows reader without FILE_SHARE_DELETE does.
-    const log = createFileLog({ dir, maxBytes: 40, maxFiles: 2 });
-    mkdirSync(gen(1));
-    writeFileSync(join(gen(1), 'blocker'), 'x');
-    for (let i = 0; i < 5; i++) log.write(`line ${String(i).padStart(4, '0')}\n`);
-    expect(readFileSync(live()).byteLength).toBeGreaterThan(40);
+  it.each([0, 1])('keeps history and delays retries when generation %i cannot be renamed', async (index) => {
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    const blockedPath = index === 0 ? live() : gen(index);
+    let blocked = true;
+    let attempts = 0;
+    vi.mocked(renameSync).mockImplementation((from, to) => {
+      if (from === blockedPath) {
+        attempts += 1;
+        if (blocked) throw Object.assign(new Error('sharing violation'), { code: 'EPERM' });
+      }
+      fs.renameSync(from, to);
+    });
 
-    // Unblocked: the very next line rotates, instead of another 40 bytes later.
-    rmSync(gen(1), { recursive: true, force: true });
+    writeFileSync(live(), 'current\n');
+    writeFileSync(gen(1), 'previous\n');
+    writeFileSync(gen(2), 'oldest\n');
+    let clock = 0;
+    const log = createFileLog({ dir, maxBytes: 8, now: () => clock });
+    const line = 'still writing\n';
+    const files = [LOG_NAME, 'walder.1.log', 'walder.2.log'].sort();
+    for (let interval = 0; interval < 2; interval++) {
+      for (let i = 0; i < 50; i++) log.write(line);
+      expect(readFileSync(gen(1), 'utf8')).toBe('previous\n');
+      expect(readFileSync(gen(2), 'utf8')).toBe('oldest\n');
+      expect(readdirSync(dir).sort()).toEqual(files);
+      expect(attempts).toBe(interval + 1);
+      clock += RETRY_AFTER_MS;
+    }
+    const accumulated = `current\n${line.repeat(100)}`;
+    expect(readFileSync(live(), 'utf8')).toBe(accumulated);
+
+    blocked = false;
     log.write('after\n');
+    expect(attempts).toBe(3);
     expect(readFileSync(live(), 'utf8')).toBe('after\n');
-    expect(readFileSync(gen(1), 'utf8')).toContain('line 0004');
+    expect(readFileSync(gen(1), 'utf8')).toBe(accumulated);
+    expect(readFileSync(gen(2), 'utf8')).toBe('previous\n');
+    expect(readdirSync(dir).sort()).toEqual(files);
   });
 
   it('never lets a single file exceed the cap by more than one line', () => {
@@ -239,6 +269,40 @@ describe('rotate', () => {
     expect(existsSync(live())).toBe(false);
     expect(readFileSync(gen(1), 'utf8')).toBe('a');
     expect(existsSync(gen(2))).toBe(false);
+  });
+
+  it('keeps every generation when the oldest cannot move into the spare', async () => {
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    vi.mocked(renameSync).mockImplementation((from, to) => {
+      if (from === gen(2) && to === gen(3)) throw new Error('sharing violation');
+      fs.renameSync(from, to);
+    });
+    writeFileSync(live(), 'current');
+    writeFileSync(gen(1), 'previous');
+    writeFileSync(gen(2), 'oldest');
+
+    expect(rotate(dir, 3)).toBe(false);
+    expect(readdirSync(dir).sort()).toEqual([LOG_NAME, 'walder.1.log', 'walder.2.log'].sort());
+    expect(readFileSync(live(), 'utf8')).toBe('current');
+    expect(readFileSync(gen(1), 'utf8')).toBe('previous');
+    expect(readFileSync(gen(2), 'utf8')).toBe('oldest');
+  });
+
+  it('leaves the oldest in the spare when rollback is blocked too', async () => {
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    vi.mocked(renameSync).mockImplementation((from, to) => {
+      if (to === gen(2)) throw new Error('sharing violation');
+      fs.renameSync(from, to);
+    });
+    writeFileSync(live(), 'current');
+    writeFileSync(gen(1), 'previous');
+    writeFileSync(gen(2), 'oldest');
+
+    expect(rotate(dir, 3)).toBe(false);
+    expect(readdirSync(dir).sort()).toEqual([LOG_NAME, 'walder.1.log', 'walder.3.log'].sort());
+    expect(readFileSync(live(), 'utf8')).toBe('current');
+    expect(readFileSync(gen(1), 'utf8')).toBe('previous');
+    expect(readFileSync(gen(3), 'utf8')).toBe('oldest');
   });
 });
 

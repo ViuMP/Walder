@@ -467,7 +467,7 @@ describe('services.ts', () => {
 });
 
 describe('shortcuts.ts', () => {
-  it('every preset\'s accelerator, label and caveat, on darwin and elsewhere', () => {
+  it('every preset\'s accelerator and label, on darwin and elsewhere', () => {
     const platforms = ['darwin', 'win32'] as const;
     const collected: Record<string, unknown> = {};
     for (const platform of platforms) {
@@ -476,8 +476,7 @@ describe('shortcuts.ts', () => {
         return {
           id: preset.id,
           accelerator,
-          label: shortcutLabel(accelerator, platform),
-          caveat: preset.caveat
+          label: shortcutLabel(accelerator, platform)
         };
       });
     }

@@ -352,14 +352,17 @@ describe('installedCodexHooksOutdated', () => {
     expect(installedCodexHooksOutdated(PORT, path, platform)).toBe(false);
   });
 
-  it('reads out of date when the command lacks the Codex header', async () => {
+  it.each([
+    { file: 'a plain file', bom: '' },
+    { file: 'a file that starts with a byte-order mark', bom: '\uFEFF' }
+  ])('reads out of date when the command lacks the Codex header, in $file', async ({ bom }) => {
     // The Claude command under Codex's events: same marker and port, wrong header.
     const command = hookCommand(PORT, 'darwin');
     const hooks: Json = {};
     for (const event of CODEX_HOOK_EVENTS) {
       hooks[event] = [{ hooks: [{ type: 'command', command, timeout: HOOK_TIMEOUT_S }] }];
     }
-    const path = await tempHooks(JSON.stringify({ hooks }));
+    const path = await tempHooks(`${bom}${JSON.stringify({ hooks })}`);
     expect(installedCodexHookPort(path)).toBe(PORT);
     expect(installedCodexHooksOutdated(PORT, path, 'darwin')).toBe(true);
   });
@@ -408,5 +411,16 @@ describe('installedCodexHookPort', () => {
     // No assertion on the value: the machine running the tests may or may not
     // have Codex hooks installed.
     expect(() => installedCodexHookPort()).not.toThrow();
+  });
+});
+
+describe('a hooks.json that starts with a byte-order mark', () => {
+  it('is read by the probes and the installer alike', async () => {
+    const path = await tempHooks(`\uFEFF${JSON.stringify({ hooks: {} })}`);
+    expect(installedCodexHookPort(path)).toBeNull();
+    const outcome = await applyCodexHooks({ port: PORT, hooksPath: path, platform: 'darwin' });
+    expect(outcome.changed).toBe(true);
+    expect(installedCodexHookPort(path)).toBe(PORT);
+    expect(installedCodexHooksOutdated(PORT, path, 'darwin')).toBe(false);
   });
 });

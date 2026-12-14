@@ -16,6 +16,7 @@ import {
   type MoneyDetail,
   type SourceStatus,
   type TokensDetail,
+  isZeroCap,
   mergeBuckets,
   withoutPrimaryBias
 } from './buckets';
@@ -726,6 +727,9 @@ function readBucket(raw: unknown): PersistedBucket | null {
   const kind = KINDS.includes(raw['kind'] as BucketKind)
     ? (raw['kind'] as BucketKind)
     : undefined;
+  // A snapshot from before the zero-cap rule (2026-11-15) can hold a spend row
+  // whose cap is zero. The poll path never builds one; do not flash it on restore.
+  if (kind === 'money' && isRecord(raw['money']) && isZeroCap(raw['money']['limit'])) return null;
   const money = readMoney(raw['money']);
   const credits = readCredits(raw['credits']);
   const tokens = readTokens(raw['tokens']);

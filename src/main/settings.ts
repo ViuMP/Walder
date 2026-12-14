@@ -12,7 +12,9 @@
  *  2. validates the value against that key's rule;
  *  3. writes it to `walder.json` — and if the write fails (disk full, a locked
  *     file), still applies it for this run and says so, instead of throwing out
- *     of a click handler (audit S2);
+ *     of a click handler (audit S2). The store keeps the unsaved value in
+ *     memory (`rememberUnsaved` in `store.ts`), so every reader, this one
+ *     included, shows the value the app is using;
  *  4. runs the key's side effect (resize the dog, re-sort the card, bind the
  *     shortcut, ...), which `index.ts` supplies, because those touch windows
  *     and services this module must not know about;
