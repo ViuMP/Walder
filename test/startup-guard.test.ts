@@ -101,6 +101,43 @@ describe('main/index.ts', () => {
     expect(source).toMatch(/onFailure:\s*\(\)\s*=>\s*\{?\s*startupFailed = true/);
   });
 
+  it('checks the recorded hook offer first, stands down when it is not due or on Quit, and leaves the record to the box', () => {
+    const start = source.indexOf('async function offerHooksOnFirstLaunch');
+    const offer = source.slice(start, source.indexOf('\n}\n', start));
+    // The whole body after the directory check, in order: already asked (at a
+    // launch or from the menu) → withdraw this tool's beat if the file now
+    // answers it, and nothing more; the wait and this tool's file, not due →
+    // withdraw its beat and return; Quit → return; then straight to the box.
+    expect(offer).toMatch(
+      /if \(store\.get\('hooksOffered'\)\?\.\[tool\] === true\) \{\s*(?:\/\/[^\n]*\s*)*withdrawHookNotices\(tool\);\s*return;\s*\}\s*if \(!\(await hookOfferDue\(oneHookDialogAtATime, \(\) => hookStatus\(\)\[tool\]\)\)\) \{\s*vlog\([^;]*;\s*(?:\/\/[^\n]*\s*)*withdrawHookNotices\(tool\);\s*return;\s*\}\s*(?:\/\/[^\n]*\s*)*if \(quitting\) return;\s*vlog\([^;]*;\s*(?:\/\/[^\n]*\s*)*if \(tool === 'claude'\) await applyClaudeHooks\(false, true\);\s*else await applyCodexHooks\(false, true\);$/
+    );
+    expect(offer).not.toContain('store.set(');
+    expect(source).toMatch(/app\.on\('before-quit', \(\) => \{\s*quitting = true;/);
+  });
+
+  it('records a hook offer in one place: as an Install or Update box opens, inside the dialog lock', () => {
+    // One writer, called by the two boxes and by nothing else.
+    expect(source.split("store.set('hooksOffered'")).toHaveLength(2);
+    expect(source).toMatch(
+      /function recordHookOffer\(tool: 'claude' \| 'codex'\): void \{\s*if \(store === null\) return;\s*try \{\s*store\.set\('hooksOffered', \{ \.\.\.store\.get\('hooksOffered'\), \[tool\]: true \}\);/
+    );
+    expect(source.match(/recordHookOffer\('/g)).toHaveLength(2);
+    // The definition and those two calls: no third caller, not even with a variable.
+    expect(source.match(/recordHookOffer\(/g)).toHaveLength(3);
+    // First thing inside `run`, so a click that found another dialog up records
+    // nothing, and never for Remove. Each box names its own tool.
+    const box = (what: string, tool: string): RegExp =>
+      new RegExp(
+        `oneHookDialogAtATime\\.run\\(\`\\$\\{action\\}-${what}\`, async \\(\\) => \\{\\s*(?:\\/\\/[^\\n]*\\s*)*` +
+          `if \\(!remove\\) recordHookOffer\\('${tool}'\\);\\s*` +
+          'const \\{ response \\} = await showMessageBoxWithoutBlocking\\(question\\);'
+      );
+    const claude = source.slice(source.indexOf('async function applyClaudeHooks'), source.indexOf('const oneHookDialogAtATime'));
+    const codex = source.slice(source.indexOf('async function applyCodexHooks'), source.indexOf('async function writeCodexHooks'));
+    expect(claude).toMatch(box('hooks', 'claude'));
+    expect(codex).toMatch(box('codex-hooks', 'codex'));
+  });
+
   it('sends a broken sprite sheet through the same path (rethrows, no silent exit)', () => {
     expect(source).toMatch(/warn\('sprite sheet failed validation:', error\);\s*throw error;/);
   });

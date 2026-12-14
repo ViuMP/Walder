@@ -12,6 +12,7 @@ Every Walder release, newest first; each entry is identical to its file in [`doc
 - **A failed hook install** on a full disk no longer leaves a temporary file beside your Claude Code or Codex settings.
 - **The bone menu** shows the Hide when idle shortcut only when Walder holds it. **Chinese** set as `zh-Hans-HK` or `zh-Hans-MO` now gets Simplified Chinese.
 - **Hide when idle shortcut** falls back to the platform default at startup if a saved combination is now refused, including Command shortcuts on Windows or Linux and Ctrl+Alt shortcuts on those platforms, where Ctrl+Alt can act as AltGr. Choose another combination in **Visibility ▸ Shortcut**.
+- **The first-launch hooks offer** no longer asks to install hooks that are already installed, and no longer shows a stale **Install … hooks** bubble after you installed them from the menu. When a hooks dialog from the menu is open, the offer now waits for it to close instead of being skipped. An **Install … hooks…** question opened from the menu now counts as that offer, so it is not asked twice.
 
 ## v0.4.1: a fix for being logged out on macos
 

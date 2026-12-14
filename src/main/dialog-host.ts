@@ -37,7 +37,7 @@
  * **macOS and Windows (2026-11-19, re-check g).** On Windows a parentless async
  * message box already ran on a thread of its own and blocked nothing, so it used
  * to be passed straight through, but with no owner it could slip behind any
- * other window, and a second hook click then found `hookDialogUp` set and did
+ * other window, and a second hook click then found a hook dialog up and did
  * nothing visible. It now gets the same host, so the box is owned by it; a
  * parented async box on Windows is still non-blocking. On both platforms the
  * host is always-on-top at the `floating` level, so the question stays above the
