@@ -6,7 +6,7 @@ names where the evidence is. History lives elsewhere: the dated overview this li
 is [`handoffs/OVERVIEW_2026-11-18.md`](handoffs/OVERVIEW_2026-11-18.md), and the finished 0.2.6
 roadmap is [`CODENOTCH_GAP_ANALYSIS.md`](CODENOTCH_GAP_ANALYSIS.md).
 
-Last updated 2026-12-14. Latest release: Walder 0.4.1 (2026-11-29, the WindowServer port-leak fix and the removal of `get-windows`; 0.4.0 was 2026-11-21). On `main` since 0.4.1: the full-screen card fix (PR #50) and the 1.0-review fixes (PRs #51–#56, #59–#63). Evidence paths are from the repo root.
+Last updated 2026-12-15. Latest release: Walder 0.4.1 (2026-11-29, the WindowServer port-leak fix and the removal of `get-windows`; 0.4.0 was 2026-11-21). On `main` since 0.4.1: the full-screen card fix (PR #50) and the 1.0-review fixes (PRs #51–#56, #59–#63). Evidence paths are from the repo root.
 
 ## Needs an on-screen check: Mac
 
@@ -89,6 +89,11 @@ Found by the 2026-12 1.0 review (the start-up error box, the hide-shortcut refus
 - **German settings Overview scrolls about 38 px** (QA 10.8): measure on screen before a fix.
 - **A 5xx answer to a login check still reads "Not logged in"** (the 429 case is fixed; a 429 is marked `rateLimited`, a 5xx is not). `src/core/last-check.ts`; `src/providers/claude-web.ts`, `src/providers/chatgpt-web.ts`
 - **The skip-login-check-after-429 rule goes by the service status** (known limit, from the 429 fix): a 429 from the Claude Code token source also skips the claude.ai login check. Owner to confirm the `docs/DECISIONS.md` row (2026-12-13, "A 429 on a web login check…"); the implementer recommends keeping it.
+- **Row 41 real tests (branch `test/real-tests`, 2026-12-15).** Real-process and real-file tests now cover the keychain read, Cursor's `state.vscdb`, the Claude renewal spawn, the macOS/Linux hook command, Node's `fetch` through `fromFetch`, the local token count's midnight reset and the hook install port. Two fixes came with them: a short or punctuated credential after its name (`Bearer`, `accessToken`, `access_token=`) is now masked in the log, and an in-app Install writes no hook when this launch bound no port (on-screen check: QA 7.9c, Mac and PC). Still open from row 41, each needing Victor or a real machine:
+  - **Hook file race and backups** (Victor's call): `applyHooks` can overwrite a change Claude Code makes to `settings.json` between Walder's read and its rename (a narrow window; the `io.rename` seam can show it), and every changed Install or Remove leaves a dated backup that nothing prunes. Both fixes change what happens to the owner's file. `src/main/claude-hooks.ts` ▸ `applyHooks`
+  - **Whole-file transcript reads**: the Tokens today scan reads each of today's transcripts whole on the main thread, with no size cap. A cap is a behaviour choice. `src/main/local-tokens.ts` ▸ `scanRoot`
+  - **Other plans' payloads**: Copilot, Cursor and Antigravity each have one captured shape. A Copilot account whose quotas are all unlimited would get no rows and read "unreadable". Needs `npm run probe -- --keys` on other plans, not more code. `src/core/buckets.ts` ▸ `parseCopilotUsage`, `parseCursorUsage`, `parseAntigravityUsage`
+  - **Only a real machine can say**: how the real `security` prints Claude Code's keychain item (`-w` prints hex for some stored values, which would read as "not JSON"), whether the real CLI renews on an empty `-p` (already under Sign-ins above), whether Electron's `net.fetch` answers `redirect: 'manual'` as Node's `fetch` does, and launch at login (QA 3.8, 8.5).
 
 Merged in PR #36 (2026-11-19; their QA rows are above): the
 top-edge round trip, the ink clamp (in part), the SESSIONS cap, the two token rows, the card over
