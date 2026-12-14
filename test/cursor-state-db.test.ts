@@ -16,9 +16,14 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CURSOR_TOKEN_KEY, cursorStatePath, readCursorCredentials } from '../src/providers/credentials';
+
+// Loaded, not imported: `node:sqlite` is Node 22.13+, and on the 22.12 floor
+// (`engines`) this file skips instead of failing to load. The reader under
+// test imports it lazily for the same reason.
+const sqlite = await import('node:sqlite').catch(() => null);
 
 /** The schema VS Code's storage service gives both tables in `state.vscdb`. */
 const TABLE_SQL = (table: string): string =>
@@ -52,7 +57,8 @@ function stateDb(
   tables: Record<string, Record<string, string>>,
   opts: { wal?: boolean; keepOpen?: boolean } = {}
 ): void {
-  const db = new DatabaseSync(path);
+  if (sqlite === null) throw new Error('node:sqlite did not load');
+  const db = new sqlite.DatabaseSync(path);
   if (opts.wal === true) db.exec('PRAGMA journal_mode=WAL');
   for (const [table, rows] of Object.entries(tables)) {
     db.exec(TABLE_SQL(table));
@@ -73,7 +79,7 @@ function nodeAtLeast(major: number, minor: number): boolean {
 const read = (home: string): ReturnType<typeof readCursorCredentials> =>
   readCursorCredentials({ platform: 'linux', homedir: () => home });
 
-describe('readCursorCredentials against a real state.vscdb', () => {
+describe.skipIf(sqlite === null)('readCursorCredentials against a real state.vscdb', () => {
   it('reads the token out of ItemTable', async () => {
     const { home, path } = fakeHome();
     stateDb(path, { ItemTable: { 'some/other.key': 'x', [CURSOR_TOKEN_KEY]: FAKE_TOKEN } });
