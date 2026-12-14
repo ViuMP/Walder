@@ -123,6 +123,26 @@ export function hookInstallPort(actual: unknown, preferred: unknown): number {
 }
 
 /**
+ * The port an Install from inside the running app writes, or `null` when there
+ * is none it should write.
+ *
+ * Once the hook server has started, its own answer is the truth: the port it
+ * bound, or `null` when it could bind none. The stored values cannot say the
+ * latter — `onPort(null)` clears `hookPortActual` to keep an earlier run's port
+ * out, and `hookInstallPort` then falls through to the preferred port, which is
+ * the one that was taken. A hook aimed there would post every event, prompts
+ * included, to whatever program holds it (row 41). Before the server has
+ * started (`listener` null) the stored rule stands, as before.
+ */
+export function inAppHookPort(
+  listener: { readonly port: number | null } | null,
+  actual: unknown,
+  preferred: unknown
+): number | null {
+  return listener === null ? hookInstallPort(actual, preferred) : listener.port;
+}
+
+/**
  * One extra request header for the hook command to set — `X-Walder-Source:
  * codex`, and nothing else so far.
  */

@@ -93,7 +93,7 @@ import {
   DEFAULT_HOOK_PORT,
   applyHooks,
   claudeSettingsPath,
-  hookInstallPort,
+  inAppHookPort,
   installedHookPort,
   installedHooksOutdated
 } from './claude-hooks';
@@ -951,6 +951,10 @@ const oneHookDialogAtATime = hookDialogLock((what) => {
   vlog(`${what}: a hook dialog is already open; ${raised ? 'brought it forward' : 'not opening another'}`);
 });
 
+/** Logged (in English) when an Install finds that this launch bound no hook port. */
+const NO_HOOK_PORT =
+  'the hook listener bound no port this launch, so no hook was written: it would point at a port Walder did not open';
+
 /**
  * The half of `applyClaudeHooks` that happens once the owner has said yes: the
  * write, and the dialog reporting what it did. Split out when the tray asked
@@ -965,9 +969,12 @@ async function writeClaudeHooks(remove: boolean, action: string): Promise<void> 
   // preferred one is taken, and a hook pointing at the unbound preferred port
   // would look installed and do nothing. Irrelevant to a removal, which matches
   // on the marker rather than the port, but harmless to pass.
-  const port = hookInstallPort(store?.get('hookPortActual'), store?.get('hookPort'));
+  const port = inAppHookPort(hookServer, store?.get('hookPortActual'), store?.get('hookPort'));
   try {
-    const outcome = await applyHooks({ port, remove });
+    // A launch that bound no port has nothing to aim a hook at; the failure box
+    // below says nothing was changed. A removal matches on the marker instead.
+    if (port === null && !remove) throw new Error(NO_HOOK_PORT);
+    const outcome = await applyHooks({ port: port ?? DEFAULT_HOOK_PORT, remove });
     // Not `outcome.summary`, which is in the owner's language: the log stays English.
     vlog(`${action}-hooks:`, outcome.changed ? 'changed' : 'unchanged', outcome.path, outcome.touched.join(', '));
     // The tray's `Claude Code hooks` status line reads the file, and the right-click
@@ -1066,9 +1073,10 @@ async function applyCodexHooks(remove: boolean, offer = false): Promise<void> {
  * install worked.
  */
 async function writeCodexHooks(remove: boolean, action: string): Promise<void> {
-  const port = hookInstallPort(store?.get('hookPortActual'), store?.get('hookPort'));
+  const port = inAppHookPort(hookServer, store?.get('hookPortActual'), store?.get('hookPort'));
   try {
-    const outcome = await writeCodexHookFile({ port, remove });
+    if (port === null && !remove) throw new Error(NO_HOOK_PORT);
+    const outcome = await writeCodexHookFile({ port: port ?? DEFAULT_HOOK_PORT, remove });
     // Not `outcome.summary`, which is in the owner's language: the log stays English.
     vlog(`${action}-codex-hooks:`, outcome.changed ? 'changed' : 'unchanged', outcome.path, outcome.touched.join(', '));
     // The tray's `Codex hooks` status line reads the file, and the right-click

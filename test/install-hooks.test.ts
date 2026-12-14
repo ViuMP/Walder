@@ -25,6 +25,7 @@ import {
   claudeSettingsPath,
   hookCommand,
   hookInstallPort,
+  inAppHookPort,
   installedHookPort,
   installedHooksOutdated,
   mergeHooks,
@@ -174,6 +175,33 @@ describe('hookInstallPort', () => {
     expect(hookInstallPort(80, 47_900)).toBe(47_900);
     expect(hookInstallPort(70_000, 1.5)).toBe(DEFAULT_HOOK_PORT);
     expect(hookInstallPort('47813', null)).toBe(DEFAULT_HOOK_PORT);
+  });
+});
+
+/**
+ * Row 41's port note. When the listener could bind none of its ports, it
+ * stores `hookPortActual: null` so an earlier run's port is not reused — and
+ * the rule above then fell through to the *preferred* port, which is exactly
+ * the one that was taken. An Install from the app wrote a hook aimed at a port
+ * Walder did not open, so every event (prompts included) went to whichever
+ * program held it. The app knows better than the store: its own listener says
+ * what this launch bound.
+ */
+describe('inAppHookPort', () => {
+  it('has no port to write when this launch bound nothing', () => {
+    expect(inAppHookPort({ port: null }, null, 47_811)).toBeNull();
+    // Even with an earlier run's port still stored.
+    expect(inAppHookPort({ port: null }, 47_812, 47_811)).toBeNull();
+  });
+
+  it('writes the port the listener bound', () => {
+    expect(inAppHookPort({ port: 47_813 }, 47_813, 47_811)).toBe(47_813);
+  });
+
+  it('falls back to the stored rule before the listener has started', () => {
+    expect(inAppHookPort(null, 47_812, 47_811)).toBe(47_812);
+    expect(inAppHookPort(null, null, 47_900)).toBe(47_900);
+    expect(inAppHookPort(null, undefined, undefined)).toBe(DEFAULT_HOOK_PORT);
   });
 });
 

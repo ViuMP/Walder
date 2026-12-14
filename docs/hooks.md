@@ -89,7 +89,10 @@ remove items reads one of five things, and there is a line like it for Codex:
   before that launch still point at the old number.
 - **Claude Code hooks: Walder's listener is not running** — said first even when
   the hooks are also missing, because installing them now would only write a
-  hook pointing at nothing. A restart is usually all it takes.
+  hook pointing at nothing. A restart is usually all it takes. An Install
+  tried anyway while it says this writes nothing and reports that it could not
+  update the file (the log says why): a hook aimed at the preferred port would
+  post your prompts to whichever program holds it. Remove still works.
 
 **And he tells you himself, once per launch.** If the hooks are missing at
 startup he says `Install Claude Code hooks` (`Install Codex hooks` for the
