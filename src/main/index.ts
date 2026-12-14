@@ -972,10 +972,8 @@ const NO_HOOK_PORT =
  * both outcomes end in a `showMessageBox`, which is the only channel there is.
  */
 async function writeClaudeHooks(remove: boolean, action: string): Promise<void> {
-  // The port actually bound first: the listener walks to `hookPort + 1` when the
-  // preferred one is taken, and a hook pointing at the unbound preferred port
-  // would look installed and do nothing. Irrelevant to a removal, which matches
-  // on the marker rather than the port, but harmless to pass.
+  // The port this launch's listener bound (it walks to `hookPort + 1` when the
+  // preferred one is taken), or `null` when it bound none (`inAppHookPort`).
   const port = inAppHookPort(hookServer, store?.get('hookPortActual'), store?.get('hookPort'));
   try {
     // A launch that bound no port has nothing to aim a hook at; the failure box

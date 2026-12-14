@@ -152,14 +152,6 @@ describe('hookCommand', () => {
 });
 
 /**
- * Reading the port out of Walder's own settings file.
- *
- * The bug this closes: the listener walks to `hookPort + 1` when the preferred
- * port is taken and records that as `hookPortActual`, so an installer that
- * assumed the default wrote a hook pointing at a port nothing was listening on —
- * a hook that looks installed and does nothing.
- */
-/**
  * The same rule on values already read: what the app's own Install passes,
  * from its store, and what `resolveHookPort` passes from the file. Split out
  * of `index.ts` so the app's half has a test at all (row 41).
@@ -205,6 +197,14 @@ describe('inAppHookPort', () => {
   });
 });
 
+/**
+ * Reading the port out of Walder's own settings file.
+ *
+ * The bug this closes: the listener walks to `hookPort + 1` when the preferred
+ * port is taken and records that as `hookPortActual`, so an installer that
+ * assumed the default wrote a hook pointing at a port nothing was listening on —
+ * a hook that looks installed and does nothing.
+ */
 describe('resolveHookPort', () => {
   async function tempStore(contents?: string): Promise<string> {
     const dir = await mkdtemp(join(tmpdir(), 'walder-store-'));
