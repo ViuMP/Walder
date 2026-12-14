@@ -57,8 +57,10 @@ different way.
 | Something else is wrong | Walder window ▸ Advanced ▸ **Verbose log**, reproduce the problem, then **Report a bug…** (see [Privacy](privacy.md#reporting-a-bug)) |
 
 **The verbose log.** Turning on **Verbose log** (Walder window ▸ Advanced) turns on a detailed log
-file. Warnings are always written, whether or not it is on; it adds
-the detail. It rotates at 1 MB and keeps three files, so it cannot fill a disk.
+file. Warnings are always written. The log normally rotates at 1 MB and keeps
+three files. If another program blocks rotation, Walder keeps the older logs
+and continues appending to the live file. The next log line after a one-minute
+delay retries rotation.
 
 - Mac: `~/Library/Logs/walder/walder.log`
 - Windows: `%APPDATA%\walder\logs\walder.log` (the draft from **Report a bug…**

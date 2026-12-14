@@ -353,7 +353,7 @@ Everything else was kept as it was. These are every change a person or another p
 
 ### S3 — `src/main/log-file.ts:184`
 
-**Status:** fixed (2026-11-17, second pass) — after a rotation the live size is read from disk, so a blocked rename is retried on the next line. Test proven to fail on the old code. · verified: confirmed · skeptic's severity: low
+**Status:** fixed (2026-11-17, second pass) — after a rotation the live size is read from disk, so a blocked rename is retried on the next line. Test proven to fail on the old code. · verified: confirmed · skeptic's severity: low. Superseded 2026-12-14: a blocked rotation now keeps every older file and retries once a minute (see docs/DECISIONS.md).
 
 **Problem.** When rotation fails (rename blocked, for example by a Windows tool that opened walder.log without FILE_SHARE_DELETE), the live file still has its size counter reset to 0. The next rotation is then not attempted for another MAX_BYTES, so the live file grows without bound, 1 MB per missed rotation. This contradicts the code's own comment.
 
