@@ -295,8 +295,9 @@ export interface WalderSettings {
    *
    * One flag per tool rather than a single boolean: Claude Code and Codex are
    * installed independently, and an owner who adds the second one a month later
-   * should be offered its hooks then. Written *before* the dialog opens (see
-   * `offerHooksOnFirstLaunch`), so a crash while it is up cannot re-ask.
+   * should be offered its hooks then. Means "asked", at launch or from the
+   * menu's Install or Update box. Written as the dialog opens (see
+   * `recordHookOffer` in `index.ts`), so a crash while it is up cannot re-ask.
    *
    * Never a statement about whether the hooks are installed — that question is
    * answered by reading the tool's own settings file (`installedHookPort`), and
