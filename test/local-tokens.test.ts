@@ -325,7 +325,7 @@ describe('createLocalTokenScanner', () => {
   });
 
   /**
-   * The midnight reset (row 41, 03b row 8). The mtime filter alone already
+   * The midnight reset. The mtime filter alone already
    * drops a file last written yesterday, so the reset only matters for a file
    * that is unchanged across midnight *and* stamped at or after it — read a
    * moment early, by a clock a little behind the file system's. Its cached

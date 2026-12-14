@@ -1,5 +1,5 @@
 /**
- * The Claude Code renewal, with a real child process (row 41, 03b row 3).
+ * The Claude Code renewal, with a real child process.
  *
  * `test/claude-renew-main.test.ts` drives every branch with a fake child and a
  * fake "after" read, so the two defaults that meet the outside world —

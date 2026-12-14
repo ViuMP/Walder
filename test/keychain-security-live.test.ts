@@ -1,5 +1,5 @@
 /**
- * The macOS keychain read, through a real child process (row 41, 03b row 1).
+ * The macOS keychain read, through a real child process.
  *
  * Every macOS case in `test/credentials.test.ts` injects `keychain`, so the
  * default reader — `keychainViaSecurity`: `execFile('security', …)`, its

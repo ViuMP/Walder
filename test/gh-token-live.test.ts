@@ -1,5 +1,5 @@
 /**
- * The GitHub CLI token read, through a real child process (row 41, 03b row 4).
+ * The GitHub CLI token read, through a real child process.
  *
  * `test/credentials.test.ts` checks `ghTokenViaCli`'s arguments on a mocked
  * `execFile` and drives `readCopilotCredentials` with an injected `ghToken`, so

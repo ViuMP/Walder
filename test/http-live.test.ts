@@ -1,5 +1,5 @@
 /**
- * The provider transport, over real HTTP (row 41, 03b row 9).
+ * The provider transport, over real HTTP.
  *
  * `test/http.test.ts` drives `fromFetch` with a fake `fetch`, which is what
  * let a real bug (no cookies sent) through until a live run. Here the adapter

@@ -1,5 +1,5 @@
 /**
- * The macOS/Linux hook command, run for real (row 41, 03b row 6).
+ * The macOS/Linux hook command, run for real.
  *
  * `install-hooks.test.ts` and `codex-hooks.test.ts` pin the exact `curl …
  * # walder-hook` string, and `hook-command-win-live.test.ts` runs the Windows

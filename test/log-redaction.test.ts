@@ -93,7 +93,7 @@ describe('redact', () => {
   });
 
   /**
-   * Row 41's log note: a credential shorter than 20 characters, or one split
+   * A credential shorter than 20 characters, or one split
    * by `.` or `/` into runs that short, slipped past both patterns. Where it
    * sits after a name that says what it is — a `Bearer` scheme, a header, a
    * JSON key, a query parameter — the name is enough, whatever the value's

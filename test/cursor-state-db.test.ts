@@ -1,5 +1,5 @@
 /**
- * Cursor's sign-in, read out of a real SQLite file (row 41, 03b row 2).
+ * Cursor's sign-in, read out of a real SQLite file.
  *
  * `test/credentials.test.ts` drives `readCursorCredentials` through an
  * injected `readSqliteValue`, so the one piece that touches another program's

@@ -154,7 +154,7 @@ describe('hookCommand', () => {
 /**
  * The same rule on values already read: what the app's own Install passes,
  * from its store, and what `resolveHookPort` passes from the file. Split out
- * of `index.ts` so the app's half has a test at all (row 41).
+ * of `index.ts` so the app's half has a test at all.
  */
 describe('hookInstallPort', () => {
   it('prefers the bound port, then the preferred one, then the default', () => {
@@ -171,7 +171,7 @@ describe('hookInstallPort', () => {
 });
 
 /**
- * Row 41's port note. When the listener could bind none of its ports, it
+ * A launch that bound no port. When the listener could bind none of its ports, it
  * stores `hookPortActual: null` so an earlier run's port is not reused — and
  * the rule above then fell through to the *preferred* port, which is exactly
  * the one that was taken. An Install from the app wrote a hook aimed at a port
