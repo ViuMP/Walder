@@ -6,7 +6,7 @@ names where the evidence is. History lives elsewhere: the dated overview this li
 is [`handoffs/OVERVIEW_2026-11-18.md`](handoffs/OVERVIEW_2026-11-18.md), and the finished 0.2.6
 roadmap is [`CODENOTCH_GAP_ANALYSIS.md`](CODENOTCH_GAP_ANALYSIS.md).
 
-Last updated 2026-12-14. Latest release: Walder 0.4.1 (2026-11-29, the WindowServer port-leak fix and the removal of `get-windows`; 0.4.0 was 2026-11-21). On `main` since 0.4.1: the full-screen card fix (PR #50) and the 1.0-review fixes (PRs #51–#56). Evidence paths are from the repo root.
+Last updated 2026-12-14. Latest release: Walder 0.4.1 (2026-11-29, the WindowServer port-leak fix and the removal of `get-windows`; 0.4.0 was 2026-11-21). On `main` since 0.4.1: the full-screen card fix (PR #50) and the 1.0-review fixes (PRs #51–#56, #59–#63). Evidence paths are from the repo root.
 
 ## Needs an on-screen check: Mac
 
@@ -79,11 +79,12 @@ Needs Victor at the PC (the session may not change Windows settings or sign in):
 
 ## Fixes
 
-Found by the 2026-12 1.0 review (the start-up error box, the hide-shortcut refusal, the 429 wording, Electron 45.7.0 and the hook install dialog text are fixed and merged, PRs #52–#56; their on-screen checks are under the Mac and Windows headings):
+Found by the 2026-12 1.0 review (the start-up error box, the hide-shortcut refusal, the 429 wording, Electron 45.7.0 and the hook install dialog text are fixed and merged, PRs #52–#56; the settings save, the byte-order mark, the log rotation, the hook temp file, the tray shortcut line and `zh-Hans-HK`/`zh-Hans-MO` in PRs #59–#63; their on-screen checks are under the Mac and Windows headings):
 
 - **Window frame and move CPU** (in progress): the window widens for one frame for some bubbles, and "zzz" changes its height; the macOS move filter uses about 4.8 % of a core. Fix both before 1.0.
-- Smaller: wrong facing and lost spot when saving after a drag fails (`src/main/overlay-window.ts` ▸ `remember(dropped)`); the settings control snaps back next to "Not saved" (`src/main/settings.ts` ▸ `saved = false`); Windows log rotation with a held `walder.log` (`src/main/log-file.ts` ▸ `renameSync`); a byte-order mark in the settings file sets the language for one launch (`src/main/language-boot.ts:31`); the bone menu shows a shortcut that another app owns (`src/main/tray.ts` ▸ `shortcutStatus`); zh-HK and zh-MO get English (`src/core/i18n/index.ts` ▸ the `split('-')` lookup); a `settings.json.walder-tmp-<pid>` file left after a failed hook install on a full disk (`src/main/claude-hooks.ts` ▸ `writeFile(tempPath`).
-- **`CLAUDE_CONFIG_DIR` is not read:** users who moved Claude Code's config folder may see no Claude usage.
+- Smaller: wrong facing and lost spot when saving after a drag fails (`src/main/overlay-window.ts` ▸ `remember(dropped)`).
+- **`CLAUDE_CONFIG_DIR` is not read** (docs-only for 1.0, Victor 2026-12-14; `docs/troubleshooting.md` says so): the folder half is a `codexHome`-style helper, about 1 h; blocked on the name of the macOS Keychain item Claude Code uses for a moved config folder, which needs one Mac test with a scoped login. After 1.0.
+- **German settings Overview scrolls about 38 px** (QA 10.8): measure on screen before a fix.
 - **A 5xx answer to a login check still reads "Not logged in"** (the 429 case is fixed; a 429 is marked `rateLimited`, a 5xx is not). `src/core/last-check.ts`; `src/providers/claude-web.ts`, `src/providers/chatgpt-web.ts`
 - **The skip-login-check-after-429 rule goes by the service status** (known limit, from the 429 fix): a 429 from the Claude Code token source also skips the claude.ai login check. Owner to confirm the `docs/DECISIONS.md` row (2026-12-13, "A 429 on a web login check…"); the implementer recommends keeping it.
 
@@ -123,7 +124,7 @@ Electron 45.3.4 (checked on the Mac 2026-11-19: `["en-US","da-DK"]`).
 
 - Handbook 0.4.0 pass done (2026-11-20). It states two things: a wobbling pet does not move him (QA 2.1a: passed on the PC 2026-11-20, not yet on the Mac) and the Intel build (untested, said so). If 2.1a fails on the Mac, correct the Click row. `docs/handbook/build_walder.py`
 - QA-CHECKLIST and this file still disagree or lack a record on: 2.2 and 3.3a at Windows 125 % (recorded as fails; the drag fix is in, no re-run written down); 2.1a on the Mac (no pass); the 12.4 row text (still says the Windows Hindi width was not measured, its Windows cell records a 2026-11-20 pass); the 3.8 installed half (a real restart is Victor's); and the Windows "never seen" list above against `docs/handoffs/WINDOWS_AUDIT_2026-11_REPORT.md`.
-- Unused code found by the 1.0 review: `shortcutPresetsFor` in `src/core/shortcuts.ts` (only its test calls it; `SHORTCUT_PRESETS` is used now, by the refusal rule), `src/renderer/panel.html:10-98`, `src/core/nudge.ts:437` (`promote`, unused `_now`). Check each before removing.
+- The handbook still says the log "cannot fill a disk" (`docs/HANDBOOK.html`, `docs/handbook/build_walder.py`). A blocked rotation now lets the live file pass 1 MB until a retry succeeds: reword it in the handbook pass.
 
 ## Art
 
