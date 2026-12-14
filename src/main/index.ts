@@ -205,6 +205,9 @@ let intro: Array<() => void> = [];
 /** Set by `runStartup` when start-up threw; the process exits once its error box is closed. */
 let startupFailed = false;
 
+/** Set on `before-quit`: a launch offer that was waiting behind a menu dialog then neither opens nor records itself. */
+let quitting = false;
+
 /**
  * Start writing the log file, before anything else can have something to say.
  *
@@ -793,8 +796,9 @@ function hookStatus(): HookInstallStatuses {
  * **Asked at the moment it opens, not at launch** (2026-12-14). A tray hook
  * dialog already up is waited out rather than colliding with it (the offer used
  * to be dropped then, for good), and then the hook file is read again: that
- * dialog, a hand edit or another copy may have installed the hooks meanwhile.
- * Both before the flag, so a skipped offer is not recorded as made.
+ * dialog, a hand edit or another copy may have installed the hooks meanwhile;
+ * then that tool's beat is taken down too. A Quit during the wait stands it
+ * down as well. All before the flag, so a skipped offer is not recorded as made.
  * `hookOfferDue` is tested in `hook-question.test.ts`.
  *
  * **The rest is not unit-tested, and deliberately so.** Everything else it
@@ -816,8 +820,12 @@ async function offerHooksOnFirstLaunch(tool: 'claude' | 'codex'): Promise<void> 
   if (store.get('hooksOffered')?.[tool] === true) return;
   if (!(await hookOfferDue(oneHookDialogAtATime, () => hookStatus()[tool]))) {
     vlog(`not offering the ${tool} hook install: already installed for this port`);
+    // Installed outside Walder (by hand, another copy): the beat that just came up is answered too.
+    withdrawHookNotices(tool);
     return;
   }
+  // Closing a menu dialog on Quit ends the wait: no new host window, no offer recorded unseen.
+  if (quitting) return;
   // Read after the wait: the store may have changed while a dialog was up.
   const offered = store.get('hooksOffered');
   try {
@@ -1892,6 +1900,7 @@ if (!gotTheLock) {
   });
 
   app.on('before-quit', () => {
+    quitting = true;
     // Stop every timer and the listener before the windows go: a poll, a tick or
     // a hook that lands mid-teardown would try to send to a destroyed
     // webContents.
