@@ -828,7 +828,13 @@ export async function applyHooks(opts: InstallOptions): Promise<InstallOutcome> 
 
   // 1. The new contents, to a temp file beside the target.
   const tempPath = tempNameFor(target);
-  await writeFile(tempPath, `${JSON.stringify(result.settings, null, 2)}\n`, { encoding: 'utf8', mode });
+  try {
+    await writeFile(tempPath, `${JSON.stringify(result.settings, null, 2)}\n`, { encoding: 'utf8', mode });
+  } catch (error) {
+    // A failed write may have created a partial file. Keep the original error.
+    await rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
 
   // 2. The backup, but only when there is something to back up.
   let backupPath: string | null = null;

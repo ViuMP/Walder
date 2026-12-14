@@ -9,8 +9,8 @@
  * be idempotent — the bug it prevents is a settings file that grows a duplicate
  * `curl` on every click.
  */
-import { describe, expect, it } from 'vitest';
-import { chmod, lstat, mkdtemp, readFile, readdir, rename, stat, symlink, writeFile } from 'node:fs/promises';
+import { describe, expect, it, vi } from 'vitest';
+import { chmod, lstat, mkdtemp, readFile, readdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -31,7 +31,13 @@ import {
   resolveHookPort,
   walderStorePath
 } from '../src/main/claude-hooks';
+import { applyCodexHooks } from '../src/main/codex-hooks';
 import { native } from './support/host';
+
+vi.mock(import('node:fs/promises'), async (importOriginal) => {
+  const fs = await importOriginal();
+  return { ...fs, rm: vi.fn(fs.rm), writeFile: vi.fn(fs.writeFile) };
+});
 
 const PORT = 47_811;
 
@@ -656,6 +662,41 @@ describe('applyHooks (on disk)', () => {
     if (contents !== undefined) await writeFile(path, contents, 'utf8');
     return path;
   }
+
+  it.each([
+    { file: 'settings.json', cleanupFails: false },
+    { file: 'hooks.json', cleanupFails: false },
+    { file: 'settings.json', cleanupFails: true }
+  ])('handles a partial temp write for $file (cleanup fails: $cleanupFails)', async ({ file, cleanupFails }) => {
+    const fs = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+    const dir = await mkdtemp(join(tmpdir(), 'walder-hooks-'));
+    const path = join(dir, file);
+    const original = '{"hooks":{}}\n';
+    await fs.writeFile(path, original, 'utf8');
+    const failure = Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+    const tempName = `${file}.walder-tmp-${process.pid}`;
+
+    try {
+      vi.mocked(writeFile).mockImplementationOnce(async (target) => {
+        expect(target).toBe(join(await fs.realpath(dir), tempName));
+        await fs.writeFile(target, '{', 'utf8');
+        throw failure;
+      });
+      if (cleanupFails) vi.mocked(rm).mockRejectedValueOnce(new Error('cleanup failed'));
+
+      const install = file === 'hooks.json'
+        ? applyCodexHooks({ port: PORT, hooksPath: path })
+        : applyHooks({ port: PORT, settingsPath: path });
+      await expect(install).rejects.toBe(failure);
+      expect(await readFile(path, 'utf8')).toBe(original);
+      expect((await readdir(dir)).sort()).toEqual(cleanupFails ? [file, tempName] : [file]);
+      if (cleanupFails) expect(rm).toHaveBeenCalledWith(join(await fs.realpath(dir), tempName), { force: true });
+    } finally {
+      vi.mocked(writeFile).mockReset();
+      vi.mocked(rm).mockReset();
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
 
   it('installs into a file that starts with a byte-order mark, keeping its keys and backing it up as it was', async () => {
     const original = `\uFEFF${JSON.stringify({ model: 'opus', env: { A: '1' } })}`;
