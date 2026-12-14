@@ -30,7 +30,16 @@
  * Nothing here runs `gh` or touches GitHub. The script itself only calls `main`
  * when it is the process entry point.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -38,11 +47,12 @@ import { describe, expect, it } from 'vitest';
 import {
   HANDBOOK_BUILD_COMMAND,
   HANDBOOK_SOURCE,
-  NEVER_UPLOAD,
   chooseInstallers,
   differsFromBuild,
   ghPlan,
   handbookAsset,
+  installerFacts,
+  installerReport,
   handbookDisplayName,
   missingHandbookMessage,
   publishCalls,
@@ -57,6 +67,15 @@ import {
 import type { InstallerFacts } from '../scripts/publish-release';
 import { writeAsar } from './support/asar';
 import { UPDATE_REPO } from '../src/core/update-check';
+
+/** Metadata electron-builder writes beside the installers; none may go up. */
+const NEVER_UPLOAD: readonly string[] = [
+  'latest-mac.yml',
+  'latest-linux.yml',
+  'latest.yml',
+  'builder-debug.yml',
+  'builder-effective-config.yaml'
+];
 
 /** A `release/` directory as electron-builder leaves it after both builds. */
 const DIRECTORY: readonly string[] = [
@@ -86,8 +105,6 @@ describe('releaseAssets', () => {
   it('never uploads the electron-updater feed or the build diagnostics', () => {
     const chosen = releaseAssets(DIRECTORY, '0.1.3');
     for (const name of NEVER_UPLOAD) expect(chosen).not.toContain(name);
-    expect(NEVER_UPLOAD).toContain('latest-mac.yml');
-    expect(NEVER_UPLOAD).toContain('builder-debug.yml');
   });
 
   it('leaves a previous version’s installer behind', () => {
@@ -142,6 +159,7 @@ describe('chooseInstallers (2026-12-14)', () => {
     const mixed = [...DIRECTORY, 'Walder-0.1.2-win-x64.exe', 'Walder-0.1.3-rc.1-mac-arm64.dmg'];
     expect(chooseInstallers(mixed, '0.1.3', facts({}))).toEqual({
       upload: ['Walder-0.1.3-mac-arm64.dmg', 'Walder-0.1.3-mac-x64.dmg', 'Walder-0.1.3-win-x64.exe'],
+      accepted: [],
       refused: [],
       leftovers: ['Walder-0.1.2-win-x64.exe', 'Walder-0.1.3-rc.1-mac-arm64.dmg']
     });
@@ -171,7 +189,9 @@ describe('chooseInstallers (2026-12-14)', () => {
         name: 'Walder-0.1.3-win-x64.exe',
         reason:
           'it was packed from other code than the build in out/ (out/main/index.js differs); ' +
-          'if out/ was rebuilt since, `npm run build` on the release commit is enough'
+          'if out/ was rebuilt here since, `npm run build` on the release commit is enough; ' +
+          'if it was built on another machine (the CI artifact, a PC), pass ' +
+          '`-- --accept Walder-0.1.3-win-x64.exe`'
       }
     ]);
   });
@@ -203,10 +223,43 @@ describe('chooseInstallers (2026-12-14)', () => {
     expect(chosen.refused).toEqual([
       {
         name: 'Walder-0.1.3-mac-arm64.dmg',
-        reason: 'there is no unpacked app in release/mac-arm64 to check it against'
+        reason:
+          'there is no unpacked app in release/mac-arm64 to check it against; if it was built ' +
+          'on another machine (the CI artifact, a PC), pass `-- --accept Walder-0.1.3-mac-arm64.dmg`'
       },
       { name: 'Walder-0.1.3-mac-x64.dmg', reason: 'the app in release/mac is 0.1.2, not 0.1.3' }
     ]);
+  });
+
+  it('uploads an --accept installer without asking for its facts', () => {
+    // The 0.4.0 route: the dmgs built here, the .exe from the CI artifact with
+    // no win-unpacked/ beside it.
+    const asked: string[] = [];
+    const chosen = chooseInstallers(
+      DIRECTORY,
+      '0.1.3',
+      (name) => {
+        asked.push(name);
+        return name.endsWith('.exe') ? { mtimeMs: 2_000, unpacked: null } : fresh;
+      },
+      ['Walder-0.1.3-win-x64.exe']
+    );
+    expect(chosen.upload).toEqual(releaseAssets(DIRECTORY, '0.1.3'));
+    expect(chosen.accepted).toEqual(['Walder-0.1.3-win-x64.exe']);
+    expect(chosen.refused).toEqual([]);
+    expect(asked).not.toContain('Walder-0.1.3-win-x64.exe');
+  });
+
+  it('refuses an --accept name that is not this version’s exact installer here', () => {
+    const entries = [...DIRECTORY, 'Walder-0.1.2-win-x64.exe', 'Walder-0.1.3-rc.1-win-x64.exe'];
+    for (const name of ['Walder-0.1.2-win-x64.exe', 'Walder-0.1.3-rc.1-win-x64.exe', 'Walder-0.1.3-win-x64.exe']) {
+      const present = name === 'Walder-0.1.3-win-x64.exe' ? DIRECTORY.filter((e) => e !== name) : entries;
+      const chosen = chooseInstallers(present, '0.1.3', facts({}), [name]);
+      expect(chosen.accepted).toEqual([]);
+      expect(chosen.refused).toEqual([
+        { name, reason: '--accept names no 0.1.3 installer in release/ by that exact name' }
+      ]);
+    }
   });
 
   it('says so when there is no build in out/ to compare with', () => {
@@ -223,6 +276,37 @@ describe('chooseInstallers (2026-12-14)', () => {
     expect(chosen.refused[0]?.reason).toMatch(/^there is no build in out\/ to compare it with/);
   });
 
+  it('stops on a refusal, and then lists nothing as "will upload"', () => {
+    const chosen = chooseInstallers(
+      DIRECTORY,
+      '0.1.3',
+      facts({ 'Walder-0.1.3-win-x64.exe': { mtimeMs: 2_000, unpacked: null } })
+    );
+    const report = installerReport('0.1.3', chosen);
+    expect(report.stop).toBe(refusedMessage('0.1.3', chosen.refused));
+    expect(report.lines).toEqual(['  refused      Walder-0.1.3-win-x64.exe']);
+  });
+
+  it('goes on with a clean set, and marks the accepted file', () => {
+    const report = installerReport(
+      '0.1.3',
+      chooseInstallers([...DIRECTORY, 'Walder-0.1.2-win-x64.exe'], '0.1.3', facts({}), ['Walder-0.1.3-win-x64.exe'])
+    );
+    expect(report.stop).toBeNull();
+    expect(report.lines).toEqual([
+      '  will upload  Walder-0.1.3-mac-arm64.dmg',
+      '  will upload  Walder-0.1.3-mac-x64.dmg',
+      '  accepted by hand (no build to compare)  Walder-0.1.3-win-x64.exe',
+      '  not uploaded Walder-0.1.2-win-x64.exe  (not a 0.1.3 installer)'
+    ]);
+  });
+
+  it('stops with the build instruction when there is nothing at all', () => {
+    expect(installerReport('0.1.3', chooseInstallers([], '0.1.3', facts({}))).stop).toMatch(
+      /^no installers for 0\.1\.3 in release\/\.\n {2}Run `npm run dist:mac`/
+    );
+  });
+
   it('names each refused file, why, and the way out', () => {
     const text = refusedMessage('0.1.3', [{ name: 'Walder-0.1.3-win-x64.exe', reason: 'why' }]);
     expect(text).toContain('Walder-0.1.3-win-x64.exe: why');
@@ -232,7 +316,7 @@ describe('chooseInstallers (2026-12-14)', () => {
   });
 });
 
-describe('differsFromBuild (2026-12-14)', () => {
+describe('reading out/ and release/ (2026-12-14)', () => {
   // A real archive and a real out/, with a byte that is not valid UTF-8, so a
   // comparison through text would call two different files the same.
   const wav = Buffer.from([0x52, 0x49, 0xff, 0xfe]);
@@ -267,6 +351,35 @@ describe('differsFromBuild (2026-12-14)', () => {
 
   it('is out/ when there is no build', () => {
     expect(differsFromBuild(packed(wav), join(tmpdir(), 'walder-no-such-out'))).toBe('out/');
+  });
+
+  it('is what installerFacts reads from a real release/ for each installer name', () => {
+    // The disk glue: each name finds its own unpacked app (`mac` for x64),
+    // reads its version and mtime, and compares its out/.
+    const out = build();
+    const unpack = (dir: readonly string[], version: string): string =>
+      writeAsar(['package.json', 'out/main/index.js', 'out/bark.wav'], [], {
+        'package.json': JSON.stringify({ version }),
+        'out/main/index.js': 'main();',
+        'out/bark.wav': wav
+      }, [], dir);
+    const armAsar = unpack(['mac-arm64', 'Walder.app', 'Contents', 'Resources'], '0.1.3');
+    const release = join(armAsar, '..', '..', '..', '..', '..');
+    const x64Dir = join(release, 'mac', 'Walder.app', 'Contents', 'Resources');
+    mkdirSync(x64Dir, { recursive: true });
+    copyFileSync(unpack([], '0.1.2'), join(x64Dir, 'app.asar'));
+    for (const name of ['Walder-0.1.3-mac-arm64.dmg', 'Walder-0.1.3-mac-x64.dmg', 'Walder-0.1.3-win-x64.exe']) {
+      writeFileSync(join(release, name), 'x');
+    }
+    utimesSync(armAsar, 1_000, 1_000);
+    utimesSync(join(release, 'Walder-0.1.3-mac-arm64.dmg'), 2_000, 2_000);
+
+    expect(installerFacts(release, '0.1.3', 'Walder-0.1.3-mac-arm64.dmg', out)).toEqual({
+      mtimeMs: 2_000_000,
+      unpacked: { version: '0.1.3', mtimeMs: 1_000_000, differsFromBuild: null }
+    });
+    expect(installerFacts(release, '0.1.3', 'Walder-0.1.3-mac-x64.dmg', out).unpacked?.version).toBe('0.1.2');
+    expect(installerFacts(release, '0.1.3', 'Walder-0.1.3-win-x64.exe', out).unpacked).toBeNull();
   });
 });
 
