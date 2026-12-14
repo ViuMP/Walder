@@ -50,11 +50,31 @@ const SECRET_RE = /(?:eyJ|sk-|sessionKey=)[A-Za-z0-9._-]{8,}/g;
  */
 const BASE64ISH_RE = /[A-Za-z0-9+_=-]{20,}/g;
 
+/**
+ * A value of any length or alphabet that follows a name saying it is a
+ * credential: a `Bearer` scheme, or a `…token` / `…secret` / `password` /
+ * `api_key` / `authorization` name followed by `:` or `=` (a header, a JSON
+ * key, a query parameter). The two patterns above miss a value under 20
+ * characters, or one that `.` or `/` splits into shorter runs (row 41); the
+ * name is what gives those away. Only the value is masked, so the line still
+ * says what was there. `]` may appear in a value so that a second pass over
+ * `[redacted]` replaces it whole.
+ */
+const NAMED_VALUE = String.raw`[^\s"',;&<>(){}]+`;
+const BEARER_RE = new RegExp(String.raw`\b(Bearer\s+)` + NAMED_VALUE, 'g');
+const NAMED_SECRET_RE = new RegExp(
+  String.raw`(\b(?:[A-Za-z]+[-_]?)?(?:token|secret|password|api[-_]?key|authorization)["']?\s*[:=]\s*["']?(?:Bearer\s+)?)` +
+    NAMED_VALUE,
+  'gi'
+);
+
 export const REDACTED = '[redacted]';
 
 /** Mask anything that looks like a credential. Applied to every logged value. */
 export function redact(text: string): string {
   return text
+    .replace(NAMED_SECRET_RE, `$1${REDACTED}`)
+    .replace(BEARER_RE, `$1${REDACTED}`)
     .replace(SECRET_RE, REDACTED)
     .replace(BASE64ISH_RE, (run) => (looksLikeIdentifier(run) ? run : REDACTED));
 }
