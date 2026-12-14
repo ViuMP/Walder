@@ -88,7 +88,6 @@ export const da = {
   'services.gemini.title': 'GEMINI',
   'services.gemini.noLogin': 'Antigravity kører ikke — åbn Antigravity for at læse Geminis grænser',
 
-  'shortcuts.caveatAccents': 'kan kollidere med indtastning af accenter',
 
   'tray.large': 'Stor',
   'tray.medium': 'Mellem',

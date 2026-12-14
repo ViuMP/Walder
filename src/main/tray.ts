@@ -1,9 +1,10 @@
 /**
- * The tray / menu-bar icon — the app's only user interface.
+ * The tray / menu-bar icon and its menu.
  *
- * Walder has no dock icon, no window chrome and no settings dialog, so this menu
- * is the whole of it: size, colour, launch at login, the two escape hatches
- * (reset position, force interactive), and Quit. It is also what the dog's own
+ * Walder has no dock icon and no window chrome. This menu holds what is needed
+ * without a window (usage, size, hide when idle, hooks, accounts, reset position,
+ * report a bug, Quit) and opens the Walder window, where every other setting
+ * lives (2026-11-17). It is also what the dog's own
  * right-click opens (via `menu:open`), which is why the `Tray` handle is kept and
  * the menu is rebuilt on every change — `Menu` items cache their checked state at
  * build time, so radio and checkbox marks would go stale otherwise.
@@ -22,7 +23,7 @@ import { join } from 'node:path';
 import type { HookEvent, HookSource } from './hook-server';
 import { checksLoginAfter, lastCheckLine, type AuthCheck } from '../core/last-check';
 import { LOGIN } from './services-main';
-import type { ShortcutStatus } from '../core/shortcuts';
+import { shortcutStatusLine, type ShortcutStatus } from '../core/shortcuts';
 import { updateMenuLine, type UpdateState } from '../core/update-check';
 import {
   SERVICE_LABELS,
@@ -864,6 +865,9 @@ export function createTray(deps: TrayDeps): TrayHandle {
       : [];
 
     const shortcut = readHideShortcut(store);
+    // Read while the menu is built: keys another app owns must not be shown as working.
+    const shortcutStatus = deps.shortcutStatus?.() ?? 'registered';
+    const shortcutLine = shortcutStatusLine(shortcutStatus, shortcut, process.platform);
 
     // Both tools' readings in one call: two small file reads, and asking twice
     // could show two lines taken a moment apart.
@@ -917,10 +921,11 @@ export function createTray(deps: TrayDeps): TrayHandle {
          * Linux, where an Electron menu item's accelerator is a real binding;
          * on macOS a tray context menu never registers one anyway.
          */
-        accelerator: shortcut,
+        ...(shortcutLine === null ? { accelerator: shortcut } : {}),
         registerAccelerator: false,
         click: (item) => applyHideWhenIdle(item.checked)
       },
+      ...(shortcutLine === null ? [] : [{ label: shortcutLine, enabled: false }]),
       { type: 'separator' },
       // Install and remove for both tools, each under its status line. Each
       // install/remove opens a confirmation naming the file and the backup

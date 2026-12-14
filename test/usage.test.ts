@@ -1032,7 +1032,8 @@ describe('persisting money and credits rows', () => {
   });
 
   it('degrades a mangled money block to an ordinary row rather than crashing', () => {
-    for (const money of [{ spent: 1, limit: 0, currency: 'DKK' }, { spent: -1, limit: 5, currency: 'DKK' }, { spent: 1, limit: 5, currency: 'kroner' }, 'nonsense', null]) {
+    // (limit 0 is a zero-cap row, dropped whole: see the zero-cap restore test)
+    for (const money of [{ spent: -1, limit: 5, currency: 'DKK' }, { spent: 1, limit: 5, currency: 'kroner' }, 'nonsense', null]) {
       const restored = restoreSnapshot(
         {
           fetchedAt: new Date(NOW).toISOString(),
@@ -1253,5 +1254,22 @@ describe('forIpc idempotence', () => {
 
     const once = forIpc(full, hidden);
     expect(forIpc(once, hidden)).toEqual(once);
+  });
+
+  it('restore drops a zero-cap spend row left by a pre-2026-11-15 build', () => {
+    const row = (limit: number | null) => ({
+      id: `claude.extra${limit}`,
+      service: 'claude',
+      key: 'extra',
+      label: 'Extra usage',
+      pct: null,
+      resetsAt: null,
+      priority: 5,
+      kind: 'money',
+      money: { spent: 0, limit, currency: 'USD' }
+    });
+    const raw = { fetchedAt: '2026-11-01T00:00:00Z', buckets: [row(0), row(null), row(50)] };
+    const keys = restoreSnapshot(raw, INTERVAL)?.buckets.map((b) => b.id);
+    expect(keys).toEqual(['claude.extranull', 'claude.extra50']);
   });
 });

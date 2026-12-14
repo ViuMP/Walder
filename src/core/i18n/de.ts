@@ -91,7 +91,6 @@ export const de = {
   'services.gemini.title': 'GEMINI',
   'services.gemini.noLogin': 'Antigravity läuft nicht — Antigravity öffnen, damit Walder die Gemini-Limits abrufen kann',
 
-  'shortcuts.caveatAccents': 'kann die Eingabe von Akzenten stören',
 
   'tray.large': 'Groß',
   'tray.medium': 'Mittel',

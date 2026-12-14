@@ -32,6 +32,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { walderStorePath } from './store-path';
+import { withoutBom } from '../core/bom';
 import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -101,7 +102,7 @@ export async function resolveHookPort(storePath?: string): Promise<number> {
   const path = storePath ?? walderStorePath();
   let parsed: unknown;
   try {
-    parsed = JSON.parse(await readFile(path, 'utf8'));
+    parsed = JSON.parse(withoutBom(await readFile(path, 'utf8')));
   } catch {
     return DEFAULT_HOOK_PORT;
   }
@@ -326,7 +327,7 @@ export function hookPortIn(
  */
 export function installedHookPort(settingsPath: string = claudeSettingsPath()): number | null {
   try {
-    return hookPortIn(JSON.parse(readFileSync(settingsPath, 'utf8')));
+    return hookPortIn(JSON.parse(withoutBom(readFileSync(settingsPath, 'utf8'))));
   } catch {
     return null;
   }
@@ -359,7 +360,7 @@ export function installedHooksOutdated(
   platform: NodeJS.Platform = process.platform
 ): boolean {
   try {
-    const settings: unknown = JSON.parse(readFileSync(settingsPath, 'utf8'));
+    const settings: unknown = JSON.parse(withoutBom(readFileSync(settingsPath, 'utf8')));
     return hooksOutdatedIn(settings, hookCommand(port, platform), HOOK_EVENTS, true);
   } catch {
     return false;
@@ -774,7 +775,9 @@ export async function applyHooks(opts: InstallOptions): Promise<InstallOutcome> 
   let parsed: unknown = {};
   if (original !== null) {
     try {
-      parsed = JSON.parse(original);
+      // A byte-order mark is read past, not kept: the file is written back
+      // without it, and the backup holds the original as it was.
+      parsed = JSON.parse(withoutBom(original));
     } catch {
       // A settings file we cannot parse must not be rewritten from scratch: that
       // would silently delete everything in it.
@@ -825,7 +828,13 @@ export async function applyHooks(opts: InstallOptions): Promise<InstallOutcome> 
 
   // 1. The new contents, to a temp file beside the target.
   const tempPath = tempNameFor(target);
-  await writeFile(tempPath, `${JSON.stringify(result.settings, null, 2)}\n`, { encoding: 'utf8', mode });
+  try {
+    await writeFile(tempPath, `${JSON.stringify(result.settings, null, 2)}\n`, { encoding: 'utf8', mode });
+  } catch (error) {
+    // A failed write may have created a partial file. Keep the original error.
+    await rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
 
   // 2. The backup, but only when there is something to back up.
   let backupPath: string | null = null;

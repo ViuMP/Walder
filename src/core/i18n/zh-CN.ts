@@ -91,7 +91,6 @@ export const zhCN = {
   'services.gemini.title': 'GEMINI',
   'services.gemini.noLogin': 'Antigravity 未运行 — 打开 Antigravity 以读取 Gemini 的限额',
 
-  'shortcuts.caveatAccents': '可能与输入重音符号冲突',
 
   'tray.large': '大',
   'tray.medium': '中',

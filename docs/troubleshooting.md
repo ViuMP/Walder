@@ -44,6 +44,7 @@ different way.
 | **Accounts** says **Rate limited, retrying later** under a service | This is not a login problem: the service asked Walder to send fewer requests. Walder waits as long as the service asks, checking neither your numbers nor your login in the meantime, then tries again. Nothing to do; the line goes away once the service is ok again |
 | The ChatGPT login window closes by itself before you have logged in, and ChatGPT's numbers come from the Codex CLI | chatgpt.com answers visitors who are not logged in too, and older builds took that for a login. Update Walder, then **Accounts ▸ ChatGPT ▸ Log out** and **Log in…** again: the window now stays open until you have signed in |
 | The card says **endpoint changed** | The service moved something we read. Nothing you can fix; the other numbers still work |
+| You set `CLAUDE_CONFIG_DIR`, and the card's **Claude** section shows nothing, or an old account's numbers | Walder does not follow `CLAUDE_CONFIG_DIR` yet. It reads Claude Code's files in `~/.claude` and, on a Mac, the keychain item `Claude Code-credentials`, so a moved folder and its login are not found. For the numbers, log in to claude.ai from **Accounts ▸ Claude ▸ Log in…**. The hooks, the SESSIONS list and Claude tokens today also look in `~/.claude`, so they stay empty. On a Mac, an app opened from Finder or the Dock does not see variables set in your shell. That also applies to `CODEX_HOME`, which Walder does read when it is set |
 | Numbers look old, or nothing has updated | Menu ▸ **Refresh now**, or **Refresh now** on the Walder window's Overview. A service that asked Walder to wait is checked when that wait ends |
 | The ears never go up when Claude Code finishes | The line above **Install Claude Code hooks…** under **Hooks** in the menu says whether they are installed and for which port. Run the item again (the port can change if something else took 47811), then restart Claude Code |
 | The ears never go up when Codex finishes, and the menu says the hooks *are* installed | You have not trusted them yet. Run `codex` in a terminal, type `/hooks`, and trust Walder's four entries — Codex skips an untrusted hook without saying so |
@@ -57,8 +58,10 @@ different way.
 | Something else is wrong | Walder window ▸ Advanced ▸ **Verbose log**, reproduce the problem, then **Report a bug…** (see [Privacy](privacy.md#reporting-a-bug)) |
 
 **The verbose log.** Turning on **Verbose log** (Walder window ▸ Advanced) turns on a detailed log
-file. Warnings are always written, whether or not it is on; it adds
-the detail. It rotates at 1 MB and keeps three files, so it cannot fill a disk.
+file. Warnings are always written. The log normally rotates at 1 MB and keeps
+three files. If another program blocks rotation, Walder keeps the older logs
+and continues appending to the live file. The next log line after a one-minute
+delay retries rotation.
 
 - Mac: `~/Library/Logs/walder/walder.log`
 - Windows: `%APPDATA%\walder\logs\walder.log` (the draft from **Report a bug…**
