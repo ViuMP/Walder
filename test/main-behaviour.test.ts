@@ -1057,6 +1057,33 @@ describe('createBehaviour — an intro beat says when it is up', () => {
     run.behaviour.stop();
   });
 
+  it('lets an install take back beat 3 still queued behind a bark, and goes on to Codex', async () => {
+    const run = firstRun();
+    run.behaviour.onUsage(fiveHour(82));
+    // Click 1 clears Hello: the bark comes up, beat 3 queues behind it.
+    run.pet();
+    await settle();
+    const bark = bubbleTexts(run.sent).at(-1) ?? '';
+    expect(bark).toMatch(/82%/);
+
+    // The hooks are installed from the tray meanwhile.
+    run.behaviour.withdrawNotices(hookNoticesAnsweredBy('claude', { installedPort: 47811, boundPort: 47811 }));
+    await settle();
+    // The chain is released rather than left hanging: the Claude offer runs
+    // (in `index.ts` it re-reads the file and stands down, `hookOfferDue`)...
+    expect(run.dialogs).toEqual([{ tool: 'claude', onScreen: bark }]);
+    run.answers.shift()?.();
+    await settle();
+
+    // ...and the click on the bark brings up the Codex sentence, never the
+    // stale Claude one.
+    run.pet();
+    await settle();
+    expect(bubbleTexts(run.sent)).toEqual([INTRO_HELLO_TEXT, bark, CODEX_HOOKS_MISSING_TEXT]);
+    expect(run.dialogs.at(-1)).toEqual({ tool: 'codex', onScreen: CODEX_HOOKS_MISSING_TEXT });
+    run.behaviour.stop();
+  });
+
   it('keeps the scene going when a follow-up throws', () => {
     const { overlay, sent } = fakeOverlay();
     const behaviour = createBehaviour({ getOverlay: () => overlay });

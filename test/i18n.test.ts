@@ -82,6 +82,9 @@ describe('choosing the language', () => {
     ['system', ['zh'], 'zh-CN'],
     ['system', ['zh-TW', 'zh-Hant-HK', 'en-US'], 'en'],
     ['system', ['zh-HK', 'hi-IN'], 'hi'],
+    ['system', ['zh-Hans-HK'], 'zh-CN'],
+    ['system', ['zh_Hans_MO'], 'zh-CN'],
+    ['system', ['zh-Hant-CN', 'zh-MO', 'en-US'], 'en'],
     // Arabic was dropped (2026-11-18): an Arabic system gets its next preference.
     ['system', ['ar-EG', 'da-DK'], 'da'],
     ['system', ['nb-NO', 'sv-SE', 'en-GB'], 'en'],

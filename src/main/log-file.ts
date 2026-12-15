@@ -14,6 +14,9 @@
  *    small enough that it can be forgotten about forever and small enough to
  *    attach to a message. `walder.log` is the live one, `walder.1.log` the
  *    previous, `walder.2.log` the oldest; the fourth is deleted.
+ *  - **Rotated at one megabyte.** If rotation is blocked, the live file can
+ *    grow past one megabyte until a retry succeeds, with one attempt per minute
+ *    while appends continue.
  *  - **Synchronous appends.** `appendFileSync` per line, not a write stream. Log
  *    volume here is a handful of lines a minute, so the cost is irrelevant, and
  *    the alternative loses the last and most interesting lines exactly when they
@@ -35,15 +38,15 @@
  *    through `redact` before the line reaches this file. This module must never be
  *    handed a raw value to format, and it does not know how to.
  */
-import { appendFileSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Rotate once the live file passes this size. */
 export const MAX_BYTES = 1_024 * 1_024;
 
 /**
- * How many files exist at most: the live one plus two older generations. Named
- * for the owner-facing promise ("1 MB x 3"), not for the number of renames.
+ * How many generations to keep: the live one plus two older generations.
+ * Rotation uses one extra slot until the oldest file can be deleted.
  */
 export const MAX_FILES = 3;
 
@@ -92,30 +95,38 @@ function sizeOf(path: string): number {
 }
 
 /**
- * Shuffle the generations along: the oldest is deleted, then each file is
- * renamed one number older, oldest first so nothing is overwritten before it has
- * moved.
+ * Move generations oldest first. Hold the oldest in a spare slot until the
+ * live file has moved, so a failed rename can leave the history as it was.
+ * A fixed spare bounds leftovers even when cleanup fails repeatedly.
  *
  * Exported for the unit test, which is the only way to see this happen without
  * writing a megabyte.
  */
-export function rotate(dir: string, maxFiles: number): void {
-  const oldest = maxFiles - 1;
+export function rotate(dir: string, maxFiles: number): boolean {
+  const moved: { from: string; to: string }[] = [];
   try {
-    rmSync(generationPath(dir, oldest), { force: true });
-  } catch {
-    // An undeletable oldest generation just means the rename below fails too,
-    // and the next write finds the live file still oversized and tries again.
-  }
-  for (let index = oldest - 1; index >= 0; index--) {
-    const from = generationPath(dir, index);
-    if (sizeOf(from) === 0) continue;
-    try {
-      renameSync(from, generationPath(dir, index + 1));
-    } catch {
-      // Leave it; see above.
+    for (let index = maxFiles - 1; index >= 0; index--) {
+      const from = generationPath(dir, index);
+      if (!existsSync(from)) continue;
+      const to = generationPath(dir, index + 1);
+      renameSync(from, to);
+      moved.push({ from, to });
     }
+  } catch {
+    try {
+      for (const { from, to } of moved.reverse()) renameSync(to, from);
+    } catch {
+      // Stop if rollback is blocked too. The next move could overwrite a log.
+    }
+    return false;
   }
+
+  try {
+    rmSync(generationPath(dir, maxFiles), { force: true });
+  } catch {
+    // Rotation succeeded. A later rotation can replace the spare.
+  }
+  return true;
 }
 
 /**
@@ -142,6 +153,8 @@ export function createFileLog(options: FileLogOptions): FileLog {
    * that arrives, which is the only moment it matters.
    */
   let quietUntil: number | null = null;
+  /** After a sharing violation, delay rotation while appends continue. */
+  let rotateAfter: number | null = null;
 
   /** Whether the directory could be created; re-tried lazily along with a write. */
   let haveDir = false;
@@ -177,15 +190,13 @@ export function createFileLog(options: FileLogOptions): FileLog {
 
     const bytes = Buffer.byteLength(line, 'utf8');
     try {
-      // Rotate *before* writing, so no single file ever exceeds the cap by more
-      // than the line that crossed it.
-      if (size + bytes > maxBytes && size > 0) {
-        rotate(dir, maxFiles);
-        // Re-read rather than assume 0 (audit S3): when the rename was blocked
-        // (Windows, a reader without FILE_SHARE_DELETE) the live file is still
-        // over the cap, and the next line must try again instead of letting it
-        // grow another `maxBytes` first.
-        size = sizeOf(path);
+      if (size + bytes > maxBytes && size > 0 && (rotateAfter === null || now() >= rotateAfter)) {
+        if (rotate(dir, maxFiles)) {
+          size = sizeOf(path);
+          rotateAfter = null;
+        } else {
+          rotateAfter = now() + retryAfterMs;
+        }
       }
       appendFileSync(path, line, 'utf8');
       size += bytes;

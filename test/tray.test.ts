@@ -1446,6 +1446,18 @@ describe('hide when idle', () => {
     expect(entry.registerAccelerator).toBe(false);
   });
 
+  it('drops the accelerator and says so when another app owns the keys', () => {
+    createTray({
+      getOverlay: () => spyOverlay().overlay,
+      store: fakeStore(),
+      sheet,
+      shortcutStatus: () => 'in-use',
+      onQuit: () => {}
+    });
+    expect(item('Hide when idle').accelerator).toBeUndefined();
+    expect(template().some((e) => /already used by another app/.test(String(e.label)))).toBe(true);
+  });
+
   it('stores the toggle through the settings writer and reports it', () => {
     const toggles: boolean[] = [];
     const store = fakeStore();

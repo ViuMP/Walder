@@ -1410,15 +1410,17 @@ export class Behaviour {
    * that has just fixed what the notice asked for (a hook install, 2026-11-20).
    *
    * Notices only, never a bark or hook bubble. An intro beat is taken back
-   * when it is the bubble on screen — the first-launch hook notice is beat 3
-   * (Mac QA 2026-11-20), the last one, so no beat waits on the pet it skips —
-   * but never while queued, since its `say` waits for it to come up.
+   * too, on screen or queued — the first-launch hook notice is beat 3 (Mac QA
+   * 2026-11-20), the last one, so no beat waits on the pet it skips. A queued
+   * beat's `say` waits for it to come up; the main-side handle releases that
+   * wait (`createBehaviour` ▸ `withdrawNotices`), or the install offer behind
+   * it would hang, and a stale "Install … hooks" would come up after the install.
    */
   withdrawNotices(texts: readonly string[], now: number): SceneEvent[] {
     const events: SceneEvent[] = [];
     const stale = (item: PendingExternal | ActiveBubble): boolean =>
       item.kind === 'update' && texts.includes(item.text);
-    this.pending = this.pending.filter((item) => item.intro === true || !stale(item));
+    this.pending = this.pending.filter((item) => !stale(item));
     if (this.activeBubble !== null && stale(this.activeBubble)) {
       this.activeBubble = null;
       events.push(bubbleCleared());
@@ -1597,7 +1599,8 @@ export class Behaviour {
    *  - **on screen, it holds against a bark.** The bark waits at the front of the
    *    queue, still the machine's, and comes up on the pet that clears the beat —
    *    exactly what a bark does behind a live `?` (`holdsAgainstBarks`).
-   *  - **queued, it is never dropped or replaced.** A later notice queues behind
+   *  - **queued, it is never dropped or replaced** — except by `withdrawNotices`
+   *    (a hook install, 2026-12-14). A later notice queues behind
    *    it (`noticeQueuePosition`) instead of taking its slot; a click on some
    *    other bubble does not retire it (`onPet`); and a second beat queues after
    *    the first rather than replacing it, because the two hooks beats on a

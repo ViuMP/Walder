@@ -179,6 +179,7 @@ export interface BehaviourHandle {
    * if the screen was free, or on the pet that clears whatever it queued
    * behind. It is how beat 3's install dialog arrives *with* its sentence
    * rather than over a bark (QA row 7a.3); see `BehaviourOptions.onIntroShown`.
+   * A beat taken back by `withdrawNotices` before it came up runs it then.
    */
   onIntro(text: string, whenShown?: () => void): void;
   /**
@@ -502,6 +503,13 @@ export function createBehaviour(deps: BehaviourDeps): BehaviourHandle {
     },
 
     withdrawNotices(texts: readonly string[]): void {
+      // A withdrawn beat never comes up, so whoever waited for it goes on now
+      // (after the batch, like a shown one): the offer behind beat 3 re-reads
+      // the hook file and finds its question answered.
+      for (const waiter of introWaiters.filter((w) => texts.includes(w.text))) {
+        introWaiters.splice(introWaiters.indexOf(waiter), 1);
+        introsDue.push(waiter.run);
+      }
       apply(behaviour.withdrawNotices(texts, now()));
     },
 

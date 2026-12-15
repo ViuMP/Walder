@@ -3403,13 +3403,24 @@ describe('withdrawNotices', () => {
     expect(shape(walder.onPet(T0 + 1000))).toContain('bubble:none');
   });
 
-  it('keeps a queued intro beat, whose say waits for it to come up', () => {
+  it('drops beat 3 still queued behind a bark, so it never comes up after the install', () => {
     const walder = new Behaviour();
-    walder.onIntro('Hello', T0);
+    walder.onUsage(fiveHour(82), T0);
     walder.onIntro(HOOKS_MISSING_TEXT, T0 + 100);
+    expect(walder.bubble?.kind).toBe('nudge');
 
     expect(walder.withdrawNotices(claude, T0 + 200)).toEqual([]);
-    expect(bubbleTexts(walder.onPet(T0 + 1000))).toEqual([HOOKS_MISSING_TEXT]);
+    expect(shape(walder.onPet(T0 + 1000))).toEqual(['play:pet>idle', 'bubble:none']);
+    expect(walder.introShowing).toBe(false);
+  });
+
+  it("keeps a queued beat that is not the installed tool's", () => {
+    const walder = new Behaviour();
+    walder.onIntro('Hello', T0);
+    walder.onIntro(CODEX_HOOKS_MISSING_TEXT, T0 + 100);
+
+    expect(walder.withdrawNotices(claude, T0 + 200)).toEqual([]);
+    expect(bubbleTexts(walder.onPet(T0 + 1000))).toEqual([CODEX_HOOKS_MISSING_TEXT]);
   });
 
   it('withdraws nothing when the hooks are still not installed (cancel, failure, removal)', () => {
