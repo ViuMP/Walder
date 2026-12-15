@@ -13,6 +13,13 @@ Every Walder release, newest first; each entry is identical to its file in [`doc
 - **The bone menu** shows the Hide when idle shortcut only when Walder holds it. **Chinese** set as `zh-Hans-HK` or `zh-Hans-MO` now gets Simplified Chinese.
 - **Hide when idle shortcut** falls back to the platform default at startup if a saved combination is now refused, including Command shortcuts on Windows or Linux and Ctrl+Alt shortcuts on those platforms, where Ctrl+Alt can act as AltGr. Choose another combination in **Visibility ▸ Shortcut**.
 - **The first-launch hooks offer** no longer asks to install hooks that are already installed, and no longer shows a stale **Install … hooks** bubble after you installed them from the menu. When a hooks dialog from the menu is open, the offer now waits for it to close instead of being skipped. An **Install … hooks…** question opened from the menu now counts as that offer, so it is not asked twice.
+- **The Walder window** opens 50 px taller (1140 × 830), so the Overview's services bar fits without scrolling in German when no service is set up.
+- **His window keeps one size**: a bark, the `…zzz` over a sleeping dog, lying down, a notice or a first-launch hello no longer resizes the dog's window, so the one-frame glitch some bubbles and the `…zzz` showed is gone. At his home spot he now opens at the screen edge instead of 200 px past it, and his window no longer reaches up to 216 px onto a neighbouring display.
+- **Moving the mouse beside him** (macOS): mouse moves more than about 120 px from him no longer reach Walder, so they cost no CPU. Nearer than that, a fast pointer still costs about 4 % of one core, as in 0.4.0.
+- **First-launch hello**: in Spanish, French and German it now wraps onto two lines, and the sleeping dog is drawn 1 to 2 px further right.
+- **Credentials in the log**: a short or punctuated token after its name (`Bearer`, `Basic`, `token`, `accessToken`, `MY_GH_TOKEN=`, a quoted value with a space) is now masked in the log.
+- **Cursor's database** is no longer left with `-wal` or `-shm` files beside it after Walder reads a closed Cursor database.
+- **Installing hooks from the menu** when this launch could not open its local port now writes nothing and says so. Before, it installed hooks on the port another program held, so every hook event, prompt text included, went to that program. Such a launch also keeps the first-launch hooks offer for the next launch that can use it.
 
 ## v0.4.1: a fix for being logged out on macos
 

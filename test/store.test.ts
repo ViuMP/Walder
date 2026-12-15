@@ -31,6 +31,12 @@ const os = vi.hoisted(() => ({
 
 vi.mock('electron-store', () => ({ default: class {} }));
 
+const log = vi.hoisted(() => ({ vlog: [] as unknown[][] }));
+vi.mock('../src/main/log', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/main/log')>()),
+  vlog: (...args: unknown[]) => log.vlog.push(args)
+}));
+
 vi.mock('electron', () => ({
   app: {
     get isPackaged(): boolean {
@@ -992,6 +998,16 @@ describe('readHideShortcut', () => {
 
   it('falls back for a saved shortcut that would take over copy', () => {
     expect(readHideShortcut(fakeStore({ hideShortcut: 'CommandOrControl+C' }))).toBe(fallback);
+  });
+
+  it('logs an unusable saved value once, not on every read', () => {
+    const unusable = (): string[] =>
+      log.vlog.filter((args) => args[0] === 'hideShortcut is not usable; falling back to').map(String);
+    const before = unusable().length;
+    for (let i = 0; i < 3; i++) readHideShortcut(fakeStore({ hideShortcut: 'nonsense-1' }));
+    expect(unusable().length - before).toBe(1);
+    readHideShortcut(fakeStore({ hideShortcut: 'nonsense-2' }));
+    expect(unusable().length - before).toBe(2);
   });
 });
 
