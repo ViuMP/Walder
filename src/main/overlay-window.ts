@@ -1008,11 +1008,13 @@ export function createOverlay(
    * mid-drag: under Force interactive `ignoring` is false. A no-op on Linux,
    * where an ignoring window hears no moves.
    *
-   * Assumes `mouse.x` is window-local DIP, as the page's `clientX`; the
-   * Electron typings state no unit. If it were physical pixels (Windows 125 %,
-   * Retina), the move onto his ink would be dropped and the click after it
-   * would pass through him. The verbose log line on each column crossing is
-   * the on-screen check: its `x` must match the page's `clientX` (OPEN_ITEMS).
+   * Where the pointer is comes from `screen.getCursorScreenPoint()` against
+   * the window's bounds, both screen DIP, not from `mouse.x`: on Windows with
+   * the dog on a display whose scale differs from the primary's, `mouse.x` is
+   * about 1.5× the page's `clientX` (Windows QA 2026-12-15, a 150 % display
+   * beside a 100 % primary), so moves over most of him were dropped and no
+   * press on him ever reached the page. One cursor read per move while
+   * click-through; nothing is read when no move comes.
    */
   let heardInColumn = true;
   win.webContents.on('before-mouse-event', (event, mouse) => {
@@ -1023,10 +1025,13 @@ export function createOverlay(
     const m = currentMetrics;
     const left = m.bubbleExtra + (m.shift ?? 0) - FORWARD_MARGIN_PX;
     const right = m.width - m.bubbleExtra + (m.shift ?? 0) + FORWARD_MARGIN_PX;
-    const near = mouse.x >= left && mouse.x <= right;
+    const x = screen.getCursorScreenPoint().x - win.getBounds().x;
+    const near = x >= left && x <= right;
     if (!near && !heardInColumn) event.preventDefault();
     if (near !== heardInColumn) {
-      vlog(`move filter: ${near ? 'into' : 'out of'} his column at x ${mouse.x} (column ${left}..${right})`);
+      vlog(
+        `move filter: ${near ? 'into' : 'out of'} his column at x ${x} (event x ${mouse.x}; column ${left}..${right})`
+      );
     }
     heardInColumn = near;
   });

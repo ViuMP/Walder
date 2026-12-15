@@ -6422,10 +6422,14 @@ describe('the fixed frame: a bark, a box or …zzz does not resize the window', 
  * flick-and-click pass through him.
  */
 describe.each(['win32', 'darwin'] as const)('the move filter on %s', (platform) => {
-  /** A shown, click-through dog; `send` raises a mouse event and says whether it was dropped. */
+  /**
+   * A shown, click-through dog; `send` raises a mouse event at window-local
+   * `x` (the cursor there too) and says whether it was dropped. `eventX`
+   * overrides the event's own `x`, which the filter must not trust.
+   */
   function shown(scale = 2): {
     overlay: ReturnType<typeof createOverlay>;
-    send: (type: string, x: number, y?: number) => boolean;
+    send: (type: string, x: number, y?: number, eventX?: number) => boolean;
     width: () => number;
     extra: () => number;
     /** His column's left edge in the window: the frame's side room, plus where he stands in it. */
@@ -6434,9 +6438,11 @@ describe.each(['win32', 'darwin'] as const)('the move filter on %s', (platform) 
     const overlay = createOverlay(fakeStore(), scale, BOXES, { platform });
     ready();
     expect(host.mouseHandlers).toHaveLength(1);
-    const send = (type: string, x: number, y = 50): boolean => {
+    const send = (type: string, x: number, y = 50, eventX = x): boolean => {
       const event = { preventDefault: vi.fn() };
-      for (const handler of host.mouseHandlers) handler(event, { type, x, y });
+      const b = overlay.win.getBounds();
+      host.cursor = { x: b.x + x, y: b.y + y };
+      for (const handler of host.mouseHandlers) handler(event, { type, x: eventX, y });
       return event.preventDefault.mock.calls.length > 0;
     };
     const width = (): number => overlay.win.getBounds().width;
@@ -6497,14 +6503,29 @@ describe.each(['win32', 'darwin'] as const)('the move filter on %s', (platform) 
       const right = width() - 2 * HOLD + c + FORWARD_MARGIN_PX;
       for (const x of [c + 10, c + 11, 10, 9, 8, c + 12]) send('mouseMove', x);
       expect(lines).toEqual([
-        `move filter: out of his column at x 10 (column ${left}..${right})`,
-        `move filter: into his column at x ${c + 12} (column ${left}..${right})`
+        `move filter: out of his column at x 10 (event x 10; column ${left}..${right})`,
+        `move filter: into his column at x ${c + 12} (event x ${c + 12}; column ${left}..${right})`
       ]);
     } finally {
       logged.mockRestore();
       setVerbose(false);
       setLogSink(null);
     }
+  });
+
+  it("goes by the cursor's screen point, not the event's x, which is scaled on a display of another scale", () => {
+    // Windows QA 2026-12-15: a 150 % display beside a 100 % primary, the event's
+    // x about 1.5× the page's clientX. Over his middle the event said "beside
+    // him", every move was dropped and no press reached the page.
+    const { send, width, col } = shown();
+    const middle = col() + (width() - 2 * HOLD) / 2;
+    send('mouseMove', 0);
+    send('mouseMove', 1);
+    expect(send('mouseMove', middle, 50, middle * 1.5)).toBe(false);
+    expect(send('mouseMove', middle + 1, 50, (middle + 1) * 1.5)).toBe(false);
+    // And the other way round: an event x inside his column does not keep a move beside him.
+    send('mouseMove', 2, 50, middle);
+    expect(send('mouseMove', 1, 50, middle)).toBe(true);
   });
 
   it('passes the margin on both sides, and drops one past it', () => {
