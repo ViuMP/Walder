@@ -6528,6 +6528,40 @@ describe.each(['win32', 'darwin'] as const)('the move filter on %s', (platform) 
     expect(send('mouseMove', 1, 50, middle)).toBe(true);
   });
 
+  it("on Windows, divides out a display scale that differs from the primary's, for the filter and every cursor read", () => {
+    // Windows QA 2026-12-15: him on a 150 % display left of a 100 % primary.
+    // The cursor read (and the event's x) came out 1.5x the page's clientX.
+    const { overlay, width, col } = shown();
+    // Then the display he is on reads 150 % and the primary is another one at 100 %
+    // (no metrics event raised: only the cursor reads are under test).
+    host.displays = [
+      { id: 2, bounds: { x: 1440, y: 0, width: 1920, height: 1080 }, workArea: { x: 1440, y: 0, width: 1920, height: 1040 }, scaleFactor: 1 },
+      DISPLAY
+    ];
+    DISPLAY.scaleFactor = 1.5;
+    const b = overlay.win.getBounds();
+    const k = platform === 'win32' ? 1.5 : 1;
+    const read = (local: number): boolean => {
+      host.cursor = { x: b.x + local * k, y: b.y + 50 * k };
+      const event = { preventDefault: vi.fn() };
+      for (const handler of host.mouseHandlers) handler(event, { type: 'mouseMove', x: local * k, y: 50 * k });
+      return event.preventDefault.mock.calls.length > 0;
+    };
+    const middle = col() + (width() - 2 * HOLD) / 2;
+    read(0);
+    read(1);
+    expect(read(middle)).toBe(false);
+    expect(read(middle + 1)).toBe(false);
+    read(2);
+    expect(read(1)).toBe(true);
+    // The page gets the corrected point too: no resync puts him under a point 1.5x off.
+    host.cursor = { x: b.x + middle * k, y: b.y + 40 * k };
+    overlay.resyncCursor();
+    const last = host.sent.filter((entry) => entry.channel === CH.hoverCursor).at(-1)?.payload as { x: number; y: number };
+    expect(last.x).toBeCloseTo(middle);
+    expect(last.y).toBeCloseTo(40);
+  });
+
   it('passes the margin on both sides, and drops one past it', () => {
     const { send, width, col } = shown();
     const left = col() - FORWARD_MARGIN_PX;

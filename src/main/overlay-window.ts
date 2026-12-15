@@ -62,6 +62,7 @@ import {
 import {
   CLICK_SLOP_PX,
   cursorInWindow,
+  type HoverCursorPayload,
   cursorOffWindow,
   dragTargetRect,
   FORWARD_MARGIN_PX
@@ -984,9 +985,25 @@ export function createOverlay(
    * Not during a drag: the drag's own pointer events are the truth then, and
    * the window is moving under the cursor on purpose (see the file header).
    */
+  /**
+   * The cursor in `rect`'s window-local DIP, the page's `clientX` units.
+   * On Windows, with him on a display whose scale differs from the primary's,
+   * `getCursorScreenPoint()` minus the bounds (and `before-mouse-event`'s `x`)
+   * comes out multiplied by that display's scale over the primary's: 1.5× on a
+   * 150 % display beside a 100 % primary (Windows QA 2026-12-15), while the
+   * page's own coordinates are right. Divided back out here, for every
+   * main-side reading: the move filter, `sendCursor` and the card's watchdog.
+   */
+  function cursorIn(rect: Rect): HoverCursorPayload {
+    const reading = cursorInWindow(screen.getCursorScreenPoint(), rect);
+    if (platform !== 'win32') return reading;
+    const k = screen.getDisplayMatching(rect).scaleFactor / screen.getPrimaryDisplay().scaleFactor;
+    return k === 1 ? reading : { ...reading, x: reading.x / k, y: reading.y / k };
+  }
+
   function sendCursor(rect: Rect): void {
     if (dragging || win.isDestroyed()) return;
-    sendToRenderer(CH.hoverCursor, cursorInWindow(screen.getCursorScreenPoint(), rect));
+    sendToRenderer(CH.hoverCursor, cursorIn(rect));
   }
 
   function setIgnore(next: boolean): void {
@@ -1008,8 +1025,7 @@ export function createOverlay(
    * mid-drag: under Force interactive `ignoring` is false. A no-op on Linux,
    * where an ignoring window hears no moves.
    *
-   * Where the pointer is comes from `screen.getCursorScreenPoint()` against
-   * the window's bounds, both screen DIP, not from `mouse.x`: on Windows with
+   * Where the pointer is comes from `cursorIn`, not `mouse.x`: on Windows with
    * the dog on a display whose scale differs from the primary's, `mouse.x` is
    * about 1.5× the page's `clientX` (Windows QA 2026-12-15, a 150 % display
    * beside a 100 % primary), so moves over most of him were dropped and no
@@ -1025,7 +1041,7 @@ export function createOverlay(
     const m = currentMetrics;
     const left = m.bubbleExtra + (m.shift ?? 0) - FORWARD_MARGIN_PX;
     const right = m.width - m.bubbleExtra + (m.shift ?? 0) + FORWARD_MARGIN_PX;
-    const x = screen.getCursorScreenPoint().x - win.getBounds().x;
+    const x = cursorIn(win.getBounds()).x;
     const near = x >= left && x <= right;
     if (!near && !heardInColumn) event.preventDefault();
     if (near !== heardInColumn) {
@@ -2017,7 +2033,7 @@ export function createOverlay(
       if (dragging) return false;
       // The same reading `sendCursor` makes, against the bounds as they are
       // now, so the renderer handles it on the path it already has.
-      const reading = cursorInWindow(screen.getCursorScreenPoint(), win.getBounds());
+      const reading = cursorIn(win.getBounds());
       if (!cursorOffWindow(reading)) return false;
       vlog('hover watchdog: cursor outside the window with no leave heard; resyncing');
       sendToRenderer(CH.hoverCursor, reading);
