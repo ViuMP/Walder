@@ -647,7 +647,7 @@ export function createOverlay(
   function moveTo(x: number, y: number): void {
     lastAsked = { x, y, width: askedSize.width, height: askedSize.height };
     win.setBounds(lastAsked);
-    if (!dragging) refitOnScaleChange();
+    refitOnScaleChange();
   }
 
   /**
@@ -659,11 +659,13 @@ export function createOverlay(
    * him) never reaches the page; moves still do, by forwarding, so the card
    * comes up and only the head takes a press (Windows QA 2026-12-15, 0.4.1 the
    * same). A one-DIP resize and back, with the non-resizable flag lifted as
-   * `resize` lifts it, resizes the child. Not mid-drag: the drop does it.
+   * `resize` lifts it, resizes the child. It restates the size main asked for
+   * (`askedSize`), never the one read back, as every move does. Not mid-drag,
+   * whatever calls it: the drop does it.
    */
   let fittedScale = screen.getDisplayMatching(win.getBounds()).scaleFactor;
   function refitOnScaleChange(): void {
-    if (platform !== 'win32' || win.isDestroyed()) return;
+    if (platform !== 'win32' || dragging || win.isDestroyed()) return;
     const b = win.getBounds();
     const scaleNow = screen.getDisplayMatching(b).scaleFactor;
     if (scaleNow === fittedScale) return;
@@ -671,8 +673,9 @@ export function createOverlay(
     fittedScale = scaleNow;
     const wasResizable = win.isResizable();
     if (!wasResizable) win.setResizable(true);
-    win.setBounds({ ...b, width: b.width + 1 });
-    win.setBounds(b);
+    win.setBounds({ x: b.x, y: b.y, width: askedSize.width + 1, height: askedSize.height });
+    lastAsked = { x: b.x, y: b.y, width: askedSize.width, height: askedSize.height };
+    win.setBounds(lastAsked);
     if (!wasResizable) win.setResizable(false);
   }
 

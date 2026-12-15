@@ -18,7 +18,11 @@ const host = vi.hoisted(() => ({
   windows: [] as { webContents: object; destroyed: boolean; closed: number }[],
   inputListeners: [] as ((event: { preventDefault: () => void }, input: object) => void)[],
   exposed: new Map<string, Record<string, unknown>>(),
-  invoked: [] as unknown[][]
+  invoked: [] as unknown[][],
+  /** The primary display's work-area height `screen` answers. */
+  workAreaHeight: 1000,
+  /** The options of every BrowserWindow built. */
+  options: [] as { width?: number; height?: number }[]
 }));
 
 vi.mock('electron', () => {
@@ -32,8 +36,9 @@ vi.mock('electron', () => {
     };
     destroyed = false;
     closed = 0;
-    constructor() {
+    constructor(options: { width?: number; height?: number }) {
       host.windows.push(this);
+      host.options.push(options);
     }
     setMenuBarVisibility(): void {}
     removeMenu(): void {}
@@ -57,6 +62,7 @@ vi.mock('electron', () => {
   return {
     BrowserWindow: FakeBrowserWindow,
     Menu: { setApplicationMenu: () => {}, buildFromTemplate: () => ({}) },
+    screen: { getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1920, height: host.workAreaHeight } }) },
     app: { isPackaged: false, getVersion: () => '0.0.0-test', focus: () => {} },
     ipcMain: {
       handle: (channel: string, listener: (event: { sender: unknown }, raw?: unknown) => unknown) =>
@@ -119,6 +125,18 @@ beforeEach(() => {
   host.handlers.clear();
   host.windows.length = 0;
   host.inputListeners.length = 0;
+});
+
+describe('the Walder window size', () => {
+  it('opens 1140 x 830, or as tall as the primary work area when that is shorter', () => {
+    host.workAreaHeight = 1000;
+    makeWindow();
+    expect(host.options.at(-1)).toMatchObject({ width: 1140, height: 830 });
+    host.workAreaHeight = 816;
+    makeWindow();
+    expect(host.options.at(-1)).toMatchObject({ width: 1140, height: 816 });
+    host.workAreaHeight = 1000;
+  });
 });
 
 describe('the Walder window IPC', () => {
