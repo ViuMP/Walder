@@ -144,8 +144,11 @@ export function createSettingsWindow(deps: SettingsWindowDeps): SettingsWindow {
       // folds into a row on top (settings.html). Whenever the window is too
       // narrow to hold a preview at its own size, the preview is scaled down
       // whole, never reflowed (`core/preview-scale.ts`, QA row 10.7).
+      // 830, not 780: German with every service "not set up" wraps the
+      // Overview's services bar onto a second row and needs 822 (Mac QA
+      // 2026-12-15); 8 px to spare.
       width: 1140,
-      height: 780,
+      height: 830,
       minWidth: 440,
       minHeight: 420,
       show: false,
