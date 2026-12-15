@@ -199,6 +199,38 @@ describe('resolveStartPosition', () => {
     );
   });
 
+  it('finds the spot when the same display comes back with a new id (Windows, after a restart)', () => {
+    // Windows QA 2026-12-15: one laptop panel, five ids in the saved file.
+    os.displays = [LAPTOP];
+    const store = fakeStore({
+      positions: { '7:1440x900': { x: 300, y: 400 }, '9:1440x900': { x: 100, y: 200 } }
+    });
+    // The newest key of the same size wins.
+    expect(resolveStartPosition(store, WIN.width, WIN.height)).toEqual({ x: 100, y: 200 });
+  });
+
+  it('does not take a same-size spot that lies on another display', () => {
+    // Two monitors of one size side by side: a stale key from the right one
+    // must not move him onto the left one.
+    const left = display(1, 0, 0, 1920, 1080, 0);
+    const right = display(2, 1920, 0, 1920, 1080, 0);
+    os.displays = [left];
+    const store = fakeStore({ positions: { '5:1920x1080': { x: 2500, y: 300 } } });
+    expect(resolveStartPosition(store, WIN.width, WIN.height)).toEqual(
+      defaultPosition(WIN.width, WIN.height)
+    );
+    os.displays = [left, right];
+    expect(resolveStartPosition(store, WIN.width, WIN.height)).toEqual({ x: 2500, y: 300 });
+  });
+
+  it('still prefers the exact key over a same-size one', () => {
+    os.displays = [LAPTOP];
+    const store = fakeStore({
+      positions: { '1:1440x900': { x: 50, y: 60 }, '9:1440x900': { x: 100, y: 200 } }
+    });
+    expect(resolveStartPosition(store, WIN.width, WIN.height)).toEqual({ x: 50, y: 60 });
+  });
+
   it('falls back on a first run with nothing saved at all', () => {
     expect(resolveStartPosition(fakeStore(), WIN.width, WIN.height)).toEqual(
       defaultPosition(WIN.width, WIN.height)
