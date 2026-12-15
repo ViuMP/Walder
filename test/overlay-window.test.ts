@@ -6422,14 +6422,10 @@ describe('the fixed frame: a bark, a box or …zzz does not resize the window', 
  * flick-and-click pass through him.
  */
 describe.each(['win32', 'darwin'] as const)('the move filter on %s', (platform) => {
-  /**
-   * A shown, click-through dog; `send` raises a mouse event at window-local
-   * `x` (the cursor there too) and says whether it was dropped. `eventX`
-   * overrides the event's own `x`, which the filter must not trust.
-   */
+  /** A shown, click-through dog; `send` raises a mouse event and says whether it was dropped. */
   function shown(scale = 2): {
     overlay: ReturnType<typeof createOverlay>;
-    send: (type: string, x: number, y?: number, eventX?: number) => boolean;
+    send: (type: string, x: number, y?: number) => boolean;
     width: () => number;
     extra: () => number;
     /** His column's left edge in the window: the frame's side room, plus where he stands in it. */
@@ -6438,11 +6434,9 @@ describe.each(['win32', 'darwin'] as const)('the move filter on %s', (platform) 
     const overlay = createOverlay(fakeStore(), scale, BOXES, { platform });
     ready();
     expect(host.mouseHandlers).toHaveLength(1);
-    const send = (type: string, x: number, y = 50, eventX = x): boolean => {
+    const send = (type: string, x: number, y = 50): boolean => {
       const event = { preventDefault: vi.fn() };
-      const b = overlay.win.getBounds();
-      host.cursor = { x: b.x + x, y: b.y + y };
-      for (const handler of host.mouseHandlers) handler(event, { type, x: eventX, y });
+      for (const handler of host.mouseHandlers) handler(event, { type, x, y });
       return event.preventDefault.mock.calls.length > 0;
     };
     const width = (): number => overlay.win.getBounds().width;
@@ -6503,63 +6497,14 @@ describe.each(['win32', 'darwin'] as const)('the move filter on %s', (platform) 
       const right = width() - 2 * HOLD + c + FORWARD_MARGIN_PX;
       for (const x of [c + 10, c + 11, 10, 9, 8, c + 12]) send('mouseMove', x);
       expect(lines).toEqual([
-        `move filter: out of his column at x 10 (event x 10; column ${left}..${right})`,
-        `move filter: into his column at x ${c + 12} (event x ${c + 12}; column ${left}..${right})`
+        `move filter: out of his column at x 10 (column ${left}..${right})`,
+        `move filter: into his column at x ${c + 12} (column ${left}..${right})`
       ]);
     } finally {
       logged.mockRestore();
       setVerbose(false);
       setLogSink(null);
     }
-  });
-
-  it("goes by the cursor's screen point, not the event's x, which is scaled on a display of another scale", () => {
-    // Windows QA 2026-12-15: a 150 % display beside a 100 % primary, the event's
-    // x about 1.5× the page's clientX. Over his middle the event said "beside
-    // him", every move was dropped and no press reached the page.
-    const { send, width, col } = shown();
-    const middle = col() + (width() - 2 * HOLD) / 2;
-    send('mouseMove', 0);
-    send('mouseMove', 1);
-    expect(send('mouseMove', middle, 50, middle * 1.5)).toBe(false);
-    expect(send('mouseMove', middle + 1, 50, (middle + 1) * 1.5)).toBe(false);
-    // And the other way round: an event x inside his column does not keep a move beside him.
-    send('mouseMove', 2, 50, middle);
-    expect(send('mouseMove', 1, 50, middle)).toBe(true);
-  });
-
-  it("on Windows, divides out a display scale that differs from the primary's, for the filter and every cursor read", () => {
-    // Windows QA 2026-12-15: him on a 150 % display left of a 100 % primary.
-    // The cursor read (and the event's x) came out 1.5x the page's clientX.
-    const { overlay, width, col } = shown();
-    // Then the display he is on reads 150 % and the primary is another one at 100 %
-    // (no metrics event raised: only the cursor reads are under test).
-    host.displays = [
-      { id: 2, bounds: { x: 1440, y: 0, width: 1920, height: 1080 }, workArea: { x: 1440, y: 0, width: 1920, height: 1040 }, scaleFactor: 1 },
-      DISPLAY
-    ];
-    DISPLAY.scaleFactor = 1.5;
-    const b = overlay.win.getBounds();
-    const k = platform === 'win32' ? 1.5 : 1;
-    const read = (local: number): boolean => {
-      host.cursor = { x: b.x + local * k, y: b.y + 50 * k };
-      const event = { preventDefault: vi.fn() };
-      for (const handler of host.mouseHandlers) handler(event, { type: 'mouseMove', x: local * k, y: 50 * k });
-      return event.preventDefault.mock.calls.length > 0;
-    };
-    const middle = col() + (width() - 2 * HOLD) / 2;
-    read(0);
-    read(1);
-    expect(read(middle)).toBe(false);
-    expect(read(middle + 1)).toBe(false);
-    read(2);
-    expect(read(1)).toBe(true);
-    // The page gets the corrected point too: no resync puts him under a point 1.5x off.
-    host.cursor = { x: b.x + middle * k, y: b.y + 40 * k };
-    overlay.resyncCursor();
-    const last = host.sent.filter((entry) => entry.channel === CH.hoverCursor).at(-1)?.payload as { x: number; y: number };
-    expect(last.x).toBeCloseTo(middle);
-    expect(last.y).toBeCloseTo(40);
   });
 
   it('passes the margin on both sides, and drops one past it', () => {
@@ -6657,6 +6602,38 @@ describe.each(['win32', 'darwin'] as const)('the move filter on %s', (platform) 
     send('mouseMove', HOLD - FORWARD_MARGIN_PX - 1);
     expect(send('mouseMove', HOLD - FORWARD_MARGIN_PX - 1)).toBe(true);
     expect(send('mouseMove', HOLD)).toBe(false);
+  });
+});
+
+/**
+ * Windows QA 2026-12-15: moved onto a display of another scale, Chromium's
+ * input child kept its old physical size, so only presses on the window's
+ * top-left part (his head) reached the page. A one-DIP resize and back refits it.
+ */
+describe.each(['win32', 'darwin'] as const)('refitting the page after a display scale change on %s', (platform) => {
+  const raise = (name: string): void => {
+    for (const { event, listener } of host.screenListeners) if (event === name) listener();
+  };
+
+  it(platform === 'win32' ? 'resizes one DIP and back, once per scale change' : 'does nothing', () => {
+    const overlay = createOverlay(fakeStore(), 2, BOXES, { platform });
+    ready();
+    const b = overlay.win.getBounds();
+    const before = host.bounds.length;
+    raise('display-metrics-changed');
+    expect(host.bounds.length).toBe(before);
+    DISPLAY.scaleFactor = 1.5;
+    raise('display-metrics-changed');
+    const refit = host.bounds.slice(before);
+    if (platform === 'win32') {
+      expect(refit).toEqual([{ ...b, width: b.width + 1 }, b]);
+      expect(overlay.win.getBounds()).toEqual(b);
+      expect(overlay.win.isResizable()).toBe(false);
+      raise('display-metrics-changed');
+      expect(host.bounds.length).toBe(before + 2);
+    } else {
+      expect(refit).toEqual([]);
+    }
   });
 });
 

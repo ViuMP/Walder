@@ -62,7 +62,6 @@ import {
 import {
   CLICK_SLOP_PX,
   cursorInWindow,
-  type HoverCursorPayload,
   cursorOffWindow,
   dragTargetRect,
   FORWARD_MARGIN_PX
@@ -648,6 +647,33 @@ export function createOverlay(
   function moveTo(x: number, y: number): void {
     lastAsked = { x, y, width: askedSize.width, height: askedSize.height };
     win.setBounds(lastAsked);
+    if (!dragging) refitOnScaleChange();
+  }
+
+  /**
+   * Windows: after the window lands on a display whose scale differs from the
+   * one it was last fitted on, make Chromium size its input window again.
+   * Moved from a 100 % display onto a 150 % one, the window grows to 624 × 297
+   * physical but its `Chrome_RenderWidgetHostHWND` child stays 416 × 198
+   * physical at the top-left, so a press anywhere outside that box (most of
+   * him) never reaches the page; moves still do, by forwarding, so the card
+   * comes up and only the head takes a press (Windows QA 2026-12-15, 0.4.1 the
+   * same). A one-DIP resize and back, with the non-resizable flag lifted as
+   * `resize` lifts it, resizes the child. Not mid-drag: the drop does it.
+   */
+  let fittedScale = screen.getDisplayMatching(win.getBounds()).scaleFactor;
+  function refitOnScaleChange(): void {
+    if (platform !== 'win32' || win.isDestroyed()) return;
+    const b = win.getBounds();
+    const scaleNow = screen.getDisplayMatching(b).scaleFactor;
+    if (scaleNow === fittedScale) return;
+    vlog(`display scale ${fittedScale} -> ${scaleNow}: refitting the page's input window`);
+    fittedScale = scaleNow;
+    const wasResizable = win.isResizable();
+    if (!wasResizable) win.setResizable(true);
+    win.setBounds({ ...b, width: b.width + 1 });
+    win.setBounds(b);
+    if (!wasResizable) win.setResizable(false);
   }
 
   /**
@@ -985,25 +1011,9 @@ export function createOverlay(
    * Not during a drag: the drag's own pointer events are the truth then, and
    * the window is moving under the cursor on purpose (see the file header).
    */
-  /**
-   * The cursor in `rect`'s window-local DIP, the page's `clientX` units.
-   * On Windows, with him on a display whose scale differs from the primary's,
-   * `getCursorScreenPoint()` minus the bounds (and `before-mouse-event`'s `x`)
-   * comes out multiplied by that display's scale over the primary's: 1.5× on a
-   * 150 % display beside a 100 % primary (Windows QA 2026-12-15), while the
-   * page's own coordinates are right. Divided back out here, for every
-   * main-side reading: the move filter, `sendCursor` and the card's watchdog.
-   */
-  function cursorIn(rect: Rect): HoverCursorPayload {
-    const reading = cursorInWindow(screen.getCursorScreenPoint(), rect);
-    if (platform !== 'win32') return reading;
-    const k = screen.getDisplayMatching(rect).scaleFactor / screen.getPrimaryDisplay().scaleFactor;
-    return k === 1 ? reading : { ...reading, x: reading.x / k, y: reading.y / k };
-  }
-
   function sendCursor(rect: Rect): void {
     if (dragging || win.isDestroyed()) return;
-    sendToRenderer(CH.hoverCursor, cursorIn(rect));
+    sendToRenderer(CH.hoverCursor, cursorInWindow(screen.getCursorScreenPoint(), rect));
   }
 
   function setIgnore(next: boolean): void {
@@ -1025,12 +1035,11 @@ export function createOverlay(
    * mid-drag: under Force interactive `ignoring` is false. A no-op on Linux,
    * where an ignoring window hears no moves.
    *
-   * Where the pointer is comes from `cursorIn`, not `mouse.x`: on Windows with
-   * the dog on a display whose scale differs from the primary's, `mouse.x` is
-   * about 1.5× the page's `clientX` (Windows QA 2026-12-15, a 150 % display
-   * beside a 100 % primary), so moves over most of him were dropped and no
-   * press on him ever reached the page. One cursor read per move while
-   * click-through; nothing is read when no move comes.
+   * Assumes `mouse.x` is window-local DIP, as the page's `clientX`; the
+   * Electron typings state no unit. If it were physical pixels (Windows 125 %,
+   * Retina), the move onto his ink would be dropped and the click after it
+   * would pass through him. The verbose log line on each column crossing is
+   * the on-screen check: its `x` must match the page's `clientX` (OPEN_ITEMS).
    */
   let heardInColumn = true;
   win.webContents.on('before-mouse-event', (event, mouse) => {
@@ -1041,13 +1050,10 @@ export function createOverlay(
     const m = currentMetrics;
     const left = m.bubbleExtra + (m.shift ?? 0) - FORWARD_MARGIN_PX;
     const right = m.width - m.bubbleExtra + (m.shift ?? 0) + FORWARD_MARGIN_PX;
-    const x = cursorIn(win.getBounds()).x;
-    const near = x >= left && x <= right;
+    const near = mouse.x >= left && mouse.x <= right;
     if (!near && !heardInColumn) event.preventDefault();
     if (near !== heardInColumn) {
-      vlog(
-        `move filter: ${near ? 'into' : 'out of'} his column at x ${x} (event x ${mouse.x}; column ${left}..${right})`
-      );
+      vlog(`move filter: ${near ? 'into' : 'out of'} his column at x ${mouse.x} (column ${left}..${right})`);
     }
     heardInColumn = near;
   });
@@ -1206,7 +1212,10 @@ export function createOverlay(
     }
   }
 
-  const onDisplayChange = (): void => safeReclamp();
+  const onDisplayChange = (): void => {
+    safeReclamp();
+    refitOnScaleChange();
+  };
   screen.on('display-removed', onDisplayChange);
   screen.on('display-added', onDisplayChange);
   screen.on('display-metrics-changed', onDisplayChange);
@@ -2003,6 +2012,7 @@ export function createOverlay(
         decideAnchor(dropped);
         remember(dropped);
       }
+      refitOnScaleChange();
       // The facing follows the window, and the correction above may have moved
       // it; a no-op otherwise, `dragMove` having settled it on the last move.
       syncFacing();
@@ -2033,7 +2043,7 @@ export function createOverlay(
       if (dragging) return false;
       // The same reading `sendCursor` makes, against the bounds as they are
       // now, so the renderer handles it on the path it already has.
-      const reading = cursorIn(win.getBounds());
+      const reading = cursorInWindow(screen.getCursorScreenPoint(), win.getBounds());
       if (!cursorOffWindow(reading)) return false;
       vlog('hover watchdog: cursor outside the window with no leave heard; resyncing');
       sendToRenderer(CH.hoverCursor, reading);
