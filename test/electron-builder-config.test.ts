@@ -187,7 +187,18 @@ describe('electron-builder.yml', () => {
     expect(yaml.split('\n')).toContain('  include: build/installer.nsh');
     const nsh = readText(join(root, 'build/installer.nsh'));
     expect(nsh).toMatch(
-      /!macro customUnInstall\n\s*\$\{ifNot\} \$\{isUpdated\}\n\s*DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "electron\.app\.Walder"\n\s*\$\{endIf\}\n!macroend/
+      /!macro customUnInstall\n\s*\$\{ifNot\} \$\{isUpdated\}\n\s*DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "com\.victorprehn\.walder"\n\s*DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "electron\.app\.Walder"\n\s*\$\{endIf\}\n!macroend/
     );
+  });
+
+  it("removes the Run value under the AppUserModelID the packaged app sets (Windows QA 2026-12-15)", () => {
+    // Electron names the Run value after the AppUserModelID. The packaged
+    // Windows build sets it to `appId`, so that is the name the uninstaller
+    // must delete; deleting only `electron.app.Walder` left it behind.
+    const nsh = readText(join(root, 'build/installer.nsh'));
+    const appId = /^appId: (\S+)$/m.exec(yaml)?.[1];
+    expect(appId).toBe('com.victorprehn.walder');
+    expect(readText(join(root, 'src/main/index.ts'))).toContain(`app.setAppUserModelId('${appId}')`);
+    expect(nsh).toContain(`DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "${appId}"`);
   });
 });
