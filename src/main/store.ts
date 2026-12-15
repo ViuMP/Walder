@@ -899,6 +899,26 @@ export function resolveStartPosition(
     return clamped;
   }
 
+  // Windows hands the same panel a new display id after a restart (Windows QA
+  // 2026-12-15: five ids for one laptop screen), so the exact key misses. Fall
+  // back to a spot saved under the same size whose window centre lies on this
+  // display, the newest such key first (`savePosition` appends new keys).
+  const entries = Object.entries(positions);
+  for (const display of ordered) {
+    const { bounds } = display;
+    const suffix = `:${bounds.width}x${bounds.height}`;
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const [key, saved] = entries[i] as [string, { x: number; y: number }];
+      if (!key.endsWith(suffix) || !Number.isFinite(saved.x) || !Number.isFinite(saved.y)) continue;
+      const cx = saved.x + width / 2;
+      const cy = saved.y + height / 2;
+      if (cx < bounds.x || cx >= bounds.x + bounds.width || cy < bounds.y || cy >= bounds.y + bounds.height) continue;
+      const clamped = clampInside({ x: saved.x, y: saved.y, width, height }, areas, inset);
+      vlog('start position from a saved key of the same size', key, 'for', displayKey(display), clamped);
+      return clamped;
+    }
+  }
+
   const spot = clampInside({ ...defaultPosition(width, height), width, height }, areas, inset);
   vlog('start position default (bottom-right of primary)', spot);
   return spot;
