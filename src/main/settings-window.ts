@@ -15,7 +15,7 @@
  * the card can write a setting. Every write goes through `main/settings.ts`,
  * which refuses app-state keys and validates each value.
  */
-import { BrowserWindow, Menu, app, ipcMain } from 'electron';
+import { BrowserWindow, Menu, app, ipcMain, screen } from 'electron';
 import type { Input, IpcMainInvokeEvent } from 'electron';
 import { fileURLToPath } from 'node:url';
 import { lockNavigation, pageUrl } from './window-page';
@@ -146,9 +146,11 @@ export function createSettingsWindow(deps: SettingsWindowDeps): SettingsWindow {
       // whole, never reflowed (`core/preview-scale.ts`, QA row 10.7).
       // 830, not 780: German with every service "not set up" wraps the
       // Overview's services bar onto a second row and needs 822 (Mac QA
-      // 2026-12-15); 8 px to spare.
+      // 2026-12-15); 8 px to spare. Never taller than the primary display's
+      // work area (a 1080p screen at 125 % has about 816): Windows does not
+      // keep a window off the taskbar, macOS does.
       width: 1140,
-      height: 830,
+      height: Math.min(830, screen.getPrimaryDisplay().workArea.height),
       minWidth: 440,
       minHeight: 420,
       show: false,

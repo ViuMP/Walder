@@ -6635,6 +6635,21 @@ describe.each(['win32', 'darwin'] as const)('refitting the page after a display 
       expect(refit).toEqual([]);
     }
   });
+
+  it(platform === 'win32' ? 'never mid-drag: a scale change during a drag refits once, at the drop' : 'does nothing around a drag', () => {
+    const overlay = createOverlay(fakeStore(), 2, BOXES, { platform });
+    ready();
+    const b = overlay.win.getBounds();
+    overlay.dragStart();
+    DISPLAY.scaleFactor = 1.5;
+    raise('display-metrics-changed');
+    overlay.dragMove(-40, 0);
+    const widened = (): number => host.bounds.filter((r) => r.width === b.width + 1).length;
+    expect(widened()).toBe(0);
+    overlay.dragEnd();
+    expect(widened()).toBe(platform === 'win32' ? 1 : 0);
+    expect(overlay.win.getBounds().width).toBe(b.width);
+  });
 });
 
 describe('the move filter on linux', () => {
