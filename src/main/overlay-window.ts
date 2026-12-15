@@ -647,6 +647,33 @@ export function createOverlay(
   function moveTo(x: number, y: number): void {
     lastAsked = { x, y, width: askedSize.width, height: askedSize.height };
     win.setBounds(lastAsked);
+    if (!dragging) refitOnScaleChange();
+  }
+
+  /**
+   * Windows: after the window lands on a display whose scale differs from the
+   * one it was last fitted on, make Chromium size its input window again.
+   * Moved from a 100 % display onto a 150 % one, the window grows to 624 × 297
+   * physical but its `Chrome_RenderWidgetHostHWND` child stays 416 × 198
+   * physical at the top-left, so a press anywhere outside that box (most of
+   * him) never reaches the page; moves still do, by forwarding, so the card
+   * comes up and only the head takes a press (Windows QA 2026-12-15, 0.4.1 the
+   * same). A one-DIP resize and back, with the non-resizable flag lifted as
+   * `resize` lifts it, resizes the child. Not mid-drag: the drop does it.
+   */
+  let fittedScale = screen.getDisplayMatching(win.getBounds()).scaleFactor;
+  function refitOnScaleChange(): void {
+    if (platform !== 'win32' || win.isDestroyed()) return;
+    const b = win.getBounds();
+    const scaleNow = screen.getDisplayMatching(b).scaleFactor;
+    if (scaleNow === fittedScale) return;
+    vlog(`display scale ${fittedScale} -> ${scaleNow}: refitting the page's input window`);
+    fittedScale = scaleNow;
+    const wasResizable = win.isResizable();
+    if (!wasResizable) win.setResizable(true);
+    win.setBounds({ ...b, width: b.width + 1 });
+    win.setBounds(b);
+    if (!wasResizable) win.setResizable(false);
   }
 
   /**
@@ -1185,7 +1212,10 @@ export function createOverlay(
     }
   }
 
-  const onDisplayChange = (): void => safeReclamp();
+  const onDisplayChange = (): void => {
+    safeReclamp();
+    refitOnScaleChange();
+  };
   screen.on('display-removed', onDisplayChange);
   screen.on('display-added', onDisplayChange);
   screen.on('display-metrics-changed', onDisplayChange);
@@ -1982,6 +2012,7 @@ export function createOverlay(
         decideAnchor(dropped);
         remember(dropped);
       }
+      refitOnScaleChange();
       // The facing follows the window, and the correction above may have moved
       // it; a no-op otherwise, `dragMove` having settled it on the last move.
       syncFacing();

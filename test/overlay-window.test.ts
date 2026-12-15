@@ -6605,6 +6605,38 @@ describe.each(['win32', 'darwin'] as const)('the move filter on %s', (platform) 
   });
 });
 
+/**
+ * Windows QA 2026-12-15: moved onto a display of another scale, Chromium's
+ * input child kept its old physical size, so only presses on the window's
+ * top-left part (his head) reached the page. A one-DIP resize and back refits it.
+ */
+describe.each(['win32', 'darwin'] as const)('refitting the page after a display scale change on %s', (platform) => {
+  const raise = (name: string): void => {
+    for (const { event, listener } of host.screenListeners) if (event === name) listener();
+  };
+
+  it(platform === 'win32' ? 'resizes one DIP and back, once per scale change' : 'does nothing', () => {
+    const overlay = createOverlay(fakeStore(), 2, BOXES, { platform });
+    ready();
+    const b = overlay.win.getBounds();
+    const before = host.bounds.length;
+    raise('display-metrics-changed');
+    expect(host.bounds.length).toBe(before);
+    DISPLAY.scaleFactor = 1.5;
+    raise('display-metrics-changed');
+    const refit = host.bounds.slice(before);
+    if (platform === 'win32') {
+      expect(refit).toEqual([{ ...b, width: b.width + 1 }, b]);
+      expect(overlay.win.getBounds()).toEqual(b);
+      expect(overlay.win.isResizable()).toBe(false);
+      raise('display-metrics-changed');
+      expect(host.bounds.length).toBe(before + 2);
+    } else {
+      expect(refit).toEqual([]);
+    }
+  });
+});
+
 describe('the move filter on linux', () => {
   it('is registered and forwards as everywhere: an ignoring window there hears no moves to drop', () => {
     createOverlay(fakeStore(), 2, BOXES, NO_GAP);
