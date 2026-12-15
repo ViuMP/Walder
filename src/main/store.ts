@@ -810,6 +810,9 @@ export function readHiddenServices(store: WalderStore): ServiceName[] {
   return raw.filter((name): name is ServiceName => isServiceName(name));
 }
 
+/** The last unusable `hideShortcut` value logged; a symbol until one is. */
+let loggedUnusableShortcut: unknown = Symbol('none');
+
 /**
  * Read `hideShortcut`, falling back to the platform default for anything that
  * could not be registered.
@@ -822,7 +825,11 @@ export function readHiddenServices(store: WalderStore): ServiceName[] {
 export function readHideShortcut(store: WalderStore): string {
   const raw = store.get('hideShortcut');
   if (looksLikeAccelerator(raw, process.platform)) return (raw as string).trim();
-  vlog('hideShortcut is not usable; falling back to', DEFAULTS.hideShortcut);
+  // Read on every menu build and settings load: say it once per saved value.
+  if (!Object.is(raw, loggedUnusableShortcut)) {
+    loggedUnusableShortcut = raw;
+    vlog('hideShortcut is not usable; falling back to', DEFAULTS.hideShortcut);
+  }
   return DEFAULTS.hideShortcut;
 }
 
