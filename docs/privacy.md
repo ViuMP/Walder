@@ -53,7 +53,7 @@ Walder reads nine things, all on your own machine:
   CLI login if you have one.
 - Your existing **Cursor** login — the bearer token the Cursor editor has
   already stored in its own `state.vscdb`, opened **read-only**. Walder never
-  writes to the editor's files, and there is no Cursor login window anywhere in
+  changes the editor's data, and there is no Cursor login window anywhere in
   the app: signing in to cursor.com from here would create a second, empty
   account rather than reach the one the editor is using. Sign in — and out —
   inside Cursor.
