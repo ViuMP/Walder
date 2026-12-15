@@ -76,7 +76,8 @@ describe('facing over IPC', () => {
       box: 'stand',
       facing: ART_FACING,
       hidden: false,
-      still: false
+      still: false,
+      shift: 0
     };
     expect(isFacing(mode.facing)).toBe(true);
   });

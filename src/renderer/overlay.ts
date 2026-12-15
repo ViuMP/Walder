@@ -80,6 +80,7 @@ import {
   BUBBLE_EAR_ROWS,
   bubbleBoxAt,
   bubbleBoxSpace,
+  bubbleCentreDevice,
   bubbleFontPx,
   bubbleTop,
   deviceExtent,
@@ -242,6 +243,11 @@ let sheet: SpriteSheet | null = null;
 let paletteRequest: PalettePayload = { name: FALLBACK_PALETTE, colors: null };
 let warnedAbout = '';
 let scale = 2;
+/**
+ * Where he stands in the window, CSS px right of its centre (`ModePayload.shift`):
+ * near a side of the screen the window stays on it and he moves inside it.
+ */
+let shift = 0;
 let box: BoxName = 'stand';
 /**
  * The face the last snapshot implies. Decided in main (`expressionForBuckets`)
@@ -712,7 +718,8 @@ function spritePlacement(frame: Frame, bob: number): SpriteLayout {
     scale,
     pixelScale: spritePixelScale(),
     dpr,
-    bob
+    bob,
+    shift
   });
 }
 
@@ -1010,8 +1017,9 @@ function layoutBubble(
 
   // Centred over the dog where it fits, pushed back inside the visible span
   // where it does not. The tail is drawn at `centre` clamped into the box, and
-  // the dog's centre is always on screen, so it still points at him.
-  const centre = Math.round(viewWidth / 2);
+  // the dog's centre is always on screen, so it still points at him. His
+  // centre is the window's plus `shift`, where he stands in the frame.
+  const centre = bubbleCentreDevice(viewWidth, shift, dpr);
   const boxX = Math.max(minX, Math.min(Math.round(centre - boxWidth / 2), maxX - boxWidth));
   // Resting on the reserve, or started at the area's top; a box pushed down onto
   // his head has no tail, and one come down over his box no `?` (`bubbleBoxAt`).
@@ -1842,9 +1850,9 @@ let placementPoll: ReturnType<typeof setInterval> | null = null;
  * frame laid out against the old narrow window until the next bark frame,
  * the text wrapped on two lines for 85-100 ms at Small. Moves (a drag) are
  * still not sent; the poll stays for those and for a work area that changes.
- * Since the side hold (owner, same day) a bark that fits it does not resize
- * the window at all, so the bounds arrive only from real resizes: a box or
- * Size change, or a bubble wider than the hold.
+ * Since the fixed frame no bark, box or `…zzz` resizes the window at all, so
+ * the bounds arrive only from a Size change. Where he stands in the frame
+ * (`shift`) arrives on `mode:set`.
  */
 function watchBubblePlacement(): void {
   if (bubble === null || hidden || placementPoll !== null) return;
@@ -2010,6 +2018,7 @@ function applyFacing(next: unknown): void {
 
 function applyMode(mode: ModePayload): void {
   if (Number.isFinite(mode.scale) && mode.scale > 0) scale = mode.scale;
+  if (Number.isFinite(mode.shift)) shift = mode.shift;
   // State, not an edge, for the same reason `hidden` is one — see `ModePayload`.
   if (mode.still !== stillSetting) {
     stillSetting = mode.still;

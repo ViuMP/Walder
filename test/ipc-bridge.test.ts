@@ -196,7 +196,8 @@ function setup(): void {
       box: 'stand',
       facing: 'left',
       hidden: false,
-      still: false
+      still: false,
+      shift: 0
     })
   } as unknown as Overlay;
 

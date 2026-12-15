@@ -8,7 +8,7 @@
  *  - feeds it the real clock and the real inputs (a poll, a click, a hook, a
  *    fullscreen change);
  *  - turns each `SceneEvent` into either a window call (`mode` -> `applyBox`,
- *    which resizes and re-sends `mode:set`) or one IPC message to the overlay;
+ *    which re-sends `mode:set`) or one IPC message to the overlay;
  *  - arms exactly one timer, for the coordinator's own next deadline.
  *
  * The single timer matters: it is armed only while a bubble with a time limit is
@@ -22,7 +22,7 @@
  */
 import { Behaviour, type BehaviourMemory, type SceneEvent } from '../core/behaviour';
 import { BARK_LEVELS, DEFAULT_BARK_PRESET, type BarkPreset } from '../core/nudge';
-import { bubbleReserveColumns, type HookSource } from '../core/bubble';
+import type { HookSource } from '../core/bubble';
 import type { BoxName } from '../core/expression';
 import { createNoticeGate, isSpoken } from '../core/notify';
 import type { UsageSnapshot } from '../core/usage';
@@ -368,43 +368,14 @@ export function createBehaviour(deps: BehaviourDeps): BehaviourHandle {
       if (overlay === null) continue;
 
       if (event.type === 'mode') {
-        // A box change is a window resize; `applyBox` does that and tells the
-        // renderer through `mode:set`, which is also what carries the scale.
+        // A box change is main's (`applyBox`: the clamp, and `mode:set`, which
+        // is also what carries the scale).
         overlay.applyBox(event.box);
         continue;
       }
 
-      if (event.type === 'bubble') {
-        /*
-         * A bubble is also a window resize: the window cannot grow once the
-         * renderer is drawing, so the room has to be taken before the text is
-         * sent. Widen first, *then* send it, so the renderer's first paint
-         * already has the width.
-         *
-         * **Widened for a ONE-line fit**, which is the 0.2.5 fix. It used to ask
-         * for the two-line width, and the owner received `7-day (all models):
-         * 80%…` on 2026-09-15 — the word that says what the number means, cut
-         * off. Two lines only fit if two things hold at once: `layoutBubble` must
-         * derive `rows = 2` from the reserve (every term of that rounds
-         * independently at dpr 1.5), and the measured glyph advance must not
-         * exceed `bubbleColumnPx`'s estimate. Either falling short by a pixel
-         * costs a whole line, and a lost line is an ellipsis. Asking for one line
-         * removes both dependencies: the renderer may still *wrap* to two lines
-         * when its own measurement is wider than the estimate — which is fine and
-         * invisible — but it can no longer run out of columns and cut.
-         *
-         * **A clear goes the other way round** (Mac QA 5.9i, 2026-11-20): the
-         * renderer drops the bubble first, *then* the window narrows. Narrowed
-         * first, the resize repainted the old text in the narrow window,
-         * wrapped, for a frame before the clear arrived.
-         */
-        if (event.kind === 'none') {
-          overlay.send(CH.scene, event);
-          overlay.applyBubble(0);
-          continue;
-        }
-        overlay.applyBubble(bubbleReserveColumns(event.text, 1));
-      }
+      // A bubble makes no window call: the window is one fixed frame that
+      // holds every bubble (`frameMetrics`), so the text goes straight out.
 
       if (event.type === 'visible') {
         overlay.setVisible(event.shown);

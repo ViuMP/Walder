@@ -392,10 +392,18 @@ export interface OverlayMetrics {
   /** Vertical space above the sprite, reserved for the speech bubble. */
   readonly bubbleReserve: number;
   /**
-   * Extra width *per side*, on top of `pad`, taken while a bubble is on screen.
-   * `0` whenever there is none — the window shrinks straight back.
+   * Extra width *per side*, on top of `pad`: the room the window keeps for a
+   * bubble beside the dog's resting window. `0` for the resting metrics; the
+   * overlay window always has `FRAME_SIDE_PX` (`frameMetrics`).
    */
   readonly bubbleExtra: number;
+  /**
+   * How far right of the window's centre the dog stands, in logical pixels
+   * (negative: left). The frame is placed on his display's work area and he
+   * moves inside it near an edge (`frameShift`). Omitted is 0, centred, which
+   * every metrics but the overlay window's own are.
+   */
+  readonly shift?: number;
 }
 
 /**
@@ -503,36 +511,30 @@ export function bubbleReservePx(scale: number): number {
 export const BUBBLE_CHROME_PX = 16;
 
 /**
- * Most extra width the window will take per side, in logical pixels.
- *
- * A cap, not a target. The window is always-on-top and click-through outside
- * the dog's ink, so extra width is invisible and harmless — but it is still
- * window area the compositor deals with, and all of it that passes a screen
- * edge is room the bubble cannot use. 120 px is enough for the longest bark any
- * provider produces at every size, and small enough that a pathological label
- * cannot turn the mascot into a banner. The window's permanent width is a
- * different number (`BUBBLE_SIDE_HOLD_PX`).
+ * Most extra width a bubble may ask for per side, in logical pixels: the cap
+ * on `bubbleExtraPx`. 120 px is enough for the longest bark any provider
+ * produces at every size, and small enough that a pathological label cannot
+ * turn the mascot into a banner: a text wider than the room it gives wraps.
  */
 export const BUBBLE_EXTRA_MAX_PX = 120;
 
 /**
- * The width the window keeps either side of the dog at all times, in logical
- * pixels, the same at every scale (owner, 2026-11-20): a bark that fits in it
- * never resizes the window. A resize commits the window frame and its content
- * separately, and for a frame or two the dog was drawn off his place and the
- * bubble clipped or wrapped (Mac and Windows QA 5.9i, glitches A, B, D and E).
+ * The room the overlay window keeps either side of the dog's resting window,
+ * in logical pixels, at every scale: **the window is one fixed frame per
+ * scale** (`frameMetrics`), and nothing a bubble, a box or `…zzz` says changes
+ * its size. A resize commits the window frame and its content separately, and
+ * for a frame or two the dog was drawn off his place and the bubble clipped or
+ * wrapped (Mac and Windows QA 5.9i).
  *
- * Its own number, not `BUBBLE_EXTRA_MAX_PX`: that cap bounds the *room* a bark
- * may ask for, while this one also has to cover the room hanging off a screen
- * edge at home and flush (`site`), which is why 120 was not enough for the
- * usage barks. 216 covers every usage, update, logged-out and hook bark and
- * the login intro, in every language, at every size, at home and flush
- * (`test/geometry.test.ts`, "the side hold covers every everyday bark"); only
- * the diagnostics and dev notices and the two first-launch hellos still widen
- * the window once. The price is a permanently wider transparent window (Small
- * 520 px instead of 88); clicks still pass through everywhere off his ink.
+ * The cap itself, because the frame is placed on screen (`frameShift`): every
+ * pixel of it is room the bubble can use, so it gives every text the room
+ * `bubbleExtraPx` can ever ask for, whatever the text, the language, the size
+ * or the spot (`test/geometry.test.ts`, "the frame holds every bubble"). It
+ * replaces the side hold of 2026-11-20 (216 px a side, centred, hanging up to
+ * 200 px off the screen at home), which still widened the window for the
+ * diagnostics and dev notices and the first-launch hellos.
  */
-export const BUBBLE_SIDE_HOLD_PX = 216;
+export const FRAME_SIDE_PX = BUBBLE_EXTRA_MAX_PX;
 
 /**
  * Where the dog's *resting* window stands on its work area, for
@@ -849,9 +851,7 @@ export function overlayMetrics(scale: number, standBox: BoxSize): OverlayMetrics
  * he stays asleep, and its caller passes `true`.)
  *
  * `bubbleExtra` is `0` for the *resting* metrics (the saved position, home,
- * the ink), and the overlay window itself is laid out with at least
- * `BUBBLE_SIDE_HOLD_PX` (`windowFor` in `main/overlay-window`), so a bark does
- * not resize it.
+ * the ink); the overlay window itself is `frameMetrics`.
  */
 export function boxMetrics(
   scale: number,
@@ -872,10 +872,93 @@ export function boxMetrics(
 }
 
 /**
+ * The overlay window for a scale: the standing box's resting window, with
+ * its bubble reserve, plus `FRAME_SIDE_PX` a side. The **only** size the
+ * window has at that scale: every box is drawn inside it, bottom-aligned and
+ * centred on his column (`spriteLayout`), the sleeping box and `…zzz` too, and
+ * every bubble fits it. `shift` is where he stands in it (`frameShift`).
+ *
+ * The standing box is the widest and, with its reserve, the tallest the sheet
+ * has (`test/geometry.test.ts` checks every box of the shipped art).
+ */
+export function frameMetrics(scale: number, standBox: BoxSize, shift = 0): OverlayMetrics {
+  return { ...boxMetrics(scale, standBox, true, FRAME_SIDE_PX), shift };
+}
+
+/**
+ * The bubble's centre, in device px of a window `viewWidth` device px wide:
+ * his, which is the frame's centre plus `shift` (CSS px), as `spriteLayout`
+ * puts him.
+ */
+export function bubbleCentreDevice(viewWidth: number, shift: number, dpr: number): number {
+  return Math.round(viewWidth / 2 + shift * dpr);
+}
+
+/**
+ * Where the dog stands in his frame (`frameMetrics`), for a resting window
+ * whose left edge is `restX`, on a display whose work area spans `area`: the
+ * `shift` that puts the frame on that work area.
+ *
+ * Centred (0) wherever the centred frame lies on the area, which is anywhere
+ * not within `FRAME_SIDE_PX` of a side. Nearer a side the frame stops at the
+ * side and he moves inside it, so the window never hangs off his display —
+ * onto the space beside it or a neighbouring display — and all of the frame
+ * is room the bubble can use (`onScreenSpan` is then the whole window). Never
+ * further than keeps his resting window inside the frame (`|shift| <= side`):
+ * the renderer may draw him up to that window's padding larger than nominal
+ * (`spriteFit`), and all of that must be in the frame. So flush with a side,
+ * where his resting window's transparent padding is past it, the frame hangs
+ * off by that padding at most. An area narrower than the frame keeps him
+ * centred.
+ *
+ * **On the display's device-pixel grid.** The renderer moves him by `shift`
+ * in whole device pixels (`spriteLayout`), so a shift that is not a whole
+ * number of them at `dpr` (an odd one at 125 %) would draw him up to half a
+ * device pixel from where his resting window says, and differently for each
+ * shift. So it is rounded away from 0 to the nearest one that is (a multiple
+ * of 4 at 125 %): the frame comes a little further onto the area, his ink is
+ * the same in every shift, and a clamp's answer holds whatever shift the frame
+ * then takes. No further than `reach`, where the box would leave the frame.
+ *
+ * Whole numbers in, a whole number out.
+ */
+export function frameShift(
+  restX: number,
+  frame: OverlayMetrics,
+  area: { readonly x: number; readonly width: number },
+  dpr = 1
+): number {
+  const side = frame.bubbleExtra;
+  const reach = side;
+  const centred = restX - side;
+  if (area.width < frame.width) return 0;
+  const onArea = Math.min(Math.max(centred, area.x), area.x + area.width - frame.width);
+  const wanted = Math.min(reach, Math.max(-reach, centred - onArea));
+  if (wanted === 0) return 0;
+  const step = deviceStep(dpr);
+  const most = Math.floor(reach / step) * step;
+  return Math.sign(wanted) * Math.min(most, Math.ceil(Math.abs(wanted) / step) * step);
+}
+
+/**
+ * The fewest whole logical pixels that are a whole number of device pixels at
+ * `dpr`: 1 at 100 % and 200 %, 2 at 150 %, 4 at 125 % and 175 %. 1 for a
+ * ratio no small number of pixels lands on.
+ */
+function deviceStep(dpr: number): number {
+  const ratio = usableDpr(dpr);
+  for (let step = 1; step <= 16; step++) {
+    if (Math.abs(step * ratio - Math.round(step * ratio)) < 1e-6) return step;
+  }
+  return 1;
+}
+
+/**
  * The inset that turns the overlay window rect into the sprite's ink rect: the
- * horizontal padding either side (including any bubble widening, which is
- * transparent too), and the bubble reserve above. The dog stands on the window's
- * bottom edge, so there is nothing to trim at the bottom.
+ * horizontal padding either side (including the frame's side room, which is
+ * transparent too, and where he stands in it, `shift`), and the bubble reserve
+ * above. The dog stands on the window's bottom edge, so there is nothing to
+ * trim at the bottom.
  *
  * This is the inset at the dog's *nominal* size. The overlay's clamps are given
  * `drawnInkInset`, which is this whenever he is drawn at that size and the
@@ -885,7 +968,8 @@ export function boxMetrics(
  */
 export function inkInset(metrics: OverlayMetrics): Required<RectInset> {
   const side = metrics.pad + metrics.bubbleExtra;
-  return { left: side, right: side, top: metrics.bubbleReserve, bottom: 0 };
+  const shift = metrics.shift ?? 0;
+  return { left: side + shift, right: side - shift, top: metrics.bubbleReserve, bottom: 0 };
 }
 
 /**
@@ -991,9 +1075,17 @@ export function drawnInkInset(input: DrawnInkInput): Required<RectInset> {
     box,
     scale,
     pixelScale: devicePixelScale(scale, dpr, spriteFit(scale, standBox)),
-    dpr
+    dpr,
+    shift: metrics.shift ?? 0
   });
-  const asLaidOut = viewWidth === metrics.width && viewHeight === metrics.height;
+  // The nominal shortcut is for metrics laid out around this very box; the
+  // frame holds every box at the standing box's size, so a smaller one (the
+  // sleeping box) is measured as the renderer lays it out, centred in it.
+  const asLaidOut =
+    viewWidth === metrics.width &&
+    viewHeight === metrics.height &&
+    metrics.width === box.width * scale + 2 * (metrics.pad + metrics.bubbleExtra) &&
+    metrics.height === box.height * scale + metrics.bubbleReserve;
   // The box's transparent margin is air, not dog (RECHECK 2026-11-18, e).
   const top = (box.ink?.top ?? 0) * layout.cssScale;
   const side = (box.ink?.side ?? 0) * layout.cssScale;
@@ -1030,18 +1122,18 @@ export function drawnInkInset(input: DrawnInkInput): Required<RectInset> {
  * wake-up resize already gives:
  *
  *  - **Bottom kept.** The dog stands on the window's bottom edge in every box,
- *    and `resize` holds that edge still when he changes box, so the standing
- *    window he would wake into has the same bottom.
- *  - **Bubble widening undone.** The widening is symmetric and transparent;
- *    the window's left edge sits `bubbleExtra` further left than the dog's
- *    resting window does, so it is added back.
- *  - **Left edge otherwise kept**, matching `resize`, which anchors the left
- *    edge on a box change. (A scale change can keep the right edge instead,
- *    2026-11-14, but this never crosses scales: `rest` is at the current one.)
+ *    and every box is drawn in the one frame, so the standing window he would
+ *    wake into has the same bottom.
+ *  - **Frame undone.** The window's left edge sits `bubbleExtra` (the frame's
+ *    side room) plus `shift` (where he stands in it) left of the dog's
+ *    resting window, so both are added back.
+ *  - **Left edge otherwise kept**: a box change does not move the frame. (A
+ *    scale change can keep the right edge instead, 2026-11-14, but this never
+ *    crosses scales: `rest` is at the current one.)
  */
 export function restingRect(rect: Rect, current: OverlayMetrics, rest: OverlayMetrics): Rect {
   return {
-    x: rect.x + current.bubbleExtra,
+    x: rect.x + current.bubbleExtra + (current.shift ?? 0),
     y: rect.y + rect.height - rest.height,
     width: rest.width,
     height: rest.height
@@ -1130,6 +1222,11 @@ export interface SpriteLayoutInput {
   readonly dpr: number;
   /** The pet wiggle's dip, in sprite pixels. 0 when absent. */
   readonly bob?: number;
+  /**
+   * How far right of the view's centre his column is, in CSS pixels
+   * (`OverlayMetrics.shift`, `frameShift`). 0 when absent: centred.
+   */
+  readonly shift?: number;
 }
 
 /**
@@ -1159,7 +1256,8 @@ export interface SpriteLayoutInput {
  *    window at every size and common display scale.
  *  - **Centred across**, rounded to a whole device pixel, exactly as before. A
  *    larger dog uses some of the side padding; `spriteFit` keeps it from using
- *    more than there is.
+ *    more than there is. Centred on his column, that is: `shift` from the
+ *    view's centre, in whole device pixels (`frameShift`).
  *  - **The bob** moves the box down `bob` whole sprite pixels, so the wiggle
  *    stays on the dog's pixel grid.
  *
@@ -1187,7 +1285,11 @@ export function spriteLayout(input: SpriteLayoutInput): SpriteLayout {
     box.height,
     pixelScale
   );
-  const device = { x: origin.x, y: origin.y + bob * pixelScale };
+  // Shifted in whole device pixels, so he stays on the canvas's pixel grid.
+  const device = {
+    x: origin.x + Math.round((input.shift ?? 0) * ratio),
+    y: origin.y + bob * pixelScale
+  };
   const nominalTop = Math.floor((input.viewHeight - box.height * scale) * ratio);
   return {
     pixelScale,
