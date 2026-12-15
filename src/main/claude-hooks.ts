@@ -107,11 +107,39 @@ export async function resolveHookPort(storePath?: string): Promise<number> {
     return DEFAULT_HOOK_PORT;
   }
   if (!isRecord(parsed)) return DEFAULT_HOOK_PORT;
-  return (
-    validPort(parsed['hookPortActual']) ??
-    validPort(parsed['hookPort']) ??
-    DEFAULT_HOOK_PORT
-  );
+  return hookInstallPort(parsed['hookPortActual'], parsed['hookPort']);
+}
+
+/**
+ * The port rule `resolveHookPort` describes, on values already read: the
+ * bound port (`hookPortActual`), else the preferred one (`hookPort`), else
+ * `DEFAULT_HOOK_PORT`, each taken only if it is a port the server could have
+ * bound. Shared by the command-line installer and the app's own Install, so
+ * the two cannot drift apart; split out of `index.ts`, which no test can
+ * import.
+ */
+export function hookInstallPort(actual: unknown, preferred: unknown): number {
+  return validPort(actual) ?? validPort(preferred) ?? DEFAULT_HOOK_PORT;
+}
+
+/**
+ * The port an Install from inside the running app writes, or `null` when there
+ * is none it should write.
+ *
+ * Once the hook server has started, its own answer is the truth: the port it
+ * bound, or `null` when it could bind none. The stored values cannot say the
+ * latter — `onPort(null)` clears `hookPortActual` to keep an earlier run's port
+ * out, and `hookInstallPort` then falls through to the preferred port, which is
+ * the one that was taken. A hook aimed there would post every event, prompts
+ * included, to whatever program holds it. Before the server has
+ * started (`listener` null) the stored rule stands, as before.
+ */
+export function inAppHookPort(
+  listener: { readonly port: number | null } | null,
+  actual: unknown,
+  preferred: unknown
+): number | null {
+  return listener === null ? hookInstallPort(actual, preferred) : listener.port;
 }
 
 /**

@@ -34,10 +34,11 @@
  * 4.19 undiagnosable, and a shape is exactly what rule 3 allows.
  */
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { isRecord } from '../core/usage-shape';
 
 /** How long `security find-generic-password` may take before we give up. */
@@ -272,8 +273,9 @@ function ghTokenViaCli(): Promise<string | null> {
 /**
  * Read one value out of a key/value table in an SQLite file, read-only.
  *
- * `node:sqlite` (Node 22.13+, and the Node inside Electron 44 is 24), so no
- * dependency and no `sqlite3` binary to find. Opened read-only, and every
+ * `node:sqlite` (Node 22.13+, a `file:` URL from 22.15; the Node inside
+ * Electron 44 is 24), so no dependency and no `sqlite3` binary to find. Opened
+ * read-only, never creating a file beside it (below), and every
  * failure — no file, a locked database, a table that is not there, a row that
  * is not there — is `null`: this is another program's state file, read at
  * whatever moment the poll lands, and "no credential" is the only honest
@@ -286,7 +288,24 @@ async function sqliteValueViaNode(path: string, table: string, key: string): Pro
     null;
   try {
     const { DatabaseSync } = await import('node:sqlite');
-    db = new DatabaseSync(path, { readOnly: true });
+    // A WAL database whose writer has closed (Cursor quit) has no frames to
+    // read, and a plain read-only open would create `-wal` and `-shm` beside it
+    // and leave them: files in the editor's folder. `immutable=1` reads the main
+    // file alone. With frames in a `-wal` (Cursor running, or crashed) they
+    // hold the newest rows, so the plain open, which reads them and finds both
+    // files already there. shortcut: a writer that starts (or, in rollback
+    // mode, writes) between the stat and the read can give one stale or failed
+    // read; fine while the next poll corrects it.
+    if (!walHasFrames(path)) {
+      const url = pathToFileURL(path);
+      url.searchParams.set('immutable', '1');
+      try {
+        db = new DatabaseSync(url, { readOnly: true });
+      } catch {
+        // Node before 22.15 takes no URL here: the plain open below.
+      }
+    }
+    db ??= new DatabaseSync(path, { readOnly: true });
     const row = db.prepare(`SELECT value FROM ${table} WHERE key = ?`).get(key);
     if (typeof row !== 'object' || row === null) return null;
     const value = (row as { value?: unknown }).value;
@@ -299,6 +318,15 @@ async function sqliteValueViaNode(path: string, table: string, key: string): Pro
     } catch {
       // Already closed, or never opened.
     }
+  }
+}
+
+/** Whether an SQLite file has a non-empty `-wal` beside it. */
+function walHasFrames(path: string): boolean {
+  try {
+    return statSync(`${path}-wal`).size > 0;
+  } catch {
+    return false;
   }
 }
 

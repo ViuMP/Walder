@@ -89,7 +89,10 @@ remove items reads one of five things, and there is a line like it for Codex:
   before that launch still point at the old number.
 - **Claude Code hooks: Walder's listener is not running** — said first even when
   the hooks are also missing, because installing them now would only write a
-  hook pointing at nothing. A restart is usually all it takes.
+  hook pointing at nothing. A restart is usually all it takes. An Install
+  tried anyway while it says this writes nothing and reports that it could not
+  update the file (the log says why): a hook aimed at the preferred port would
+  post your prompts to whichever program holds it. Remove still works.
 
 **And he tells you himself, once per launch.** If the hooks are missing at
 startup he says `Install Claude Code hooks` (`Install Codex hooks` for the
@@ -98,7 +101,9 @@ hooks` / `Reinstall Codex hooks`. Once, not once per check — nothing about
 either state changes until you act on it, and the menu line above is where to
 look afterwards. On a machine that has the tool but no hooks yet he also offers
 to install them at the first launch, and takes "Cancel" for an answer
-permanently: the Hooks items stay, the dialog does not come back.
+permanently: the Hooks items stay, the dialog does not come back. A launch
+whose listener got no port does not offer (the Install could only fail); the
+next launch that gets one does.
 
 **Out of date is said once per Walder version, not per launch.** Hooks that are
 installed for the right port but in an older form still work, so after the

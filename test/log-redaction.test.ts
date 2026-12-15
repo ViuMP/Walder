@@ -92,6 +92,66 @@ describe('redact', () => {
     expect(redact('aB_cD_eF_gH_iJ_kL_mN_oP')).toBe(REDACTED);
   });
 
+  /**
+   * A credential shorter than 20 characters, or one split
+   * by `.` or `/` into runs that short, slipped past both patterns. Where it
+   * sits after a name that says what it is — a `Bearer` scheme, a header, a
+   * JSON key, a query parameter — the name is enough, whatever the value's
+   * length or alphabet. A bare short value with nothing naming it stays
+   * undetectable without masking every path, which the filter must not do.
+   */
+  it('masks a short or punctuated credential that follows its name', () => {
+    for (const [line, leak] of [
+      ['Authorization: Bearer gho_short9', 'gho_short9'],
+      ['request failed: Bearer abc.def/ghi', 'abc.def/ghi'],
+      ['{"headers":{"Authorization":"Bearer xY9/aB3+cD7/eF1="}}', 'xY9/aB3'],
+      ['{"accessToken":"xY9/aB3+cD7/eF1=","expiresAt":1}', 'xY9/aB3'],
+      ['{"access_token":"tok.12/34","account_id":null}', 'tok.12/34'],
+      ['GET https://example.test/api?access_token=short1&x=1', 'short1'],
+      ['x-codeium-csrf-token: 1a2b3c4d', '1a2b3c4d'],
+      ["refresh_token='r3fr/esh'", 'r3fr/esh'],
+      ['client_secret = s3cr.et', 's3cr.et'],
+      ['password: hunter2', 'hunter2'],
+      ['Authorization: token gho_short9', 'gho_short9'],
+      ['Authorization: Basic dXNlcjpwYXNz', 'dXNlcjpwYXNz'],
+      ['MY_GH_TOKEN=abc', 'abc'],
+      ['{"user_access_token":"a/b"}', 'a/b'],
+      ['{"token":"ab cd"}', 'cd'],
+      ["api_key='with a space'", 'space']
+    ] as const) {
+      const out = redact(line);
+      expect(out, line).not.toContain(leak);
+      expect(out, line).toContain(REDACTED);
+    }
+    // The name stays, so the line still says what was there.
+    expect(redact('Authorization: Bearer gho_short9')).toBe(`Authorization: Bearer ${REDACTED}`);
+    expect(redact('?access_token=short1&x=1')).toBe(`?access_token=${REDACTED}&x=1`);
+    expect(redact('Authorization: token gho_short9')).toBe(`Authorization: token ${REDACTED}`);
+    expect(redact('{"token":"ab cd","n":1}')).toBe(`{"token":"${REDACTED}","n":1}`);
+    // An unclosed quote still masks the value up to the next delimiter.
+    expect(redact('{"token":"abc')).toBe(`{"token":"${REDACTED}`);
+  });
+
+  it('leaves lines that only mention a credential by name alone', () => {
+    for (const line of [
+      'claude token renewal: renewed',
+      'claude credential: keychain item present, keys: accessToken,expiresAt — no claudeAiOauth block',
+      'no accessToken field',
+      'usage keys: output_tokens, input_tokens, cache_read_input_tokens',
+      '{"tokens":{"total":76659}}',
+      'no login window for cursor — it reads the editor’s own token',
+      'Tokens today: 123',
+      'tray: Tokens today: 4.2M',
+      'reading /Users/me/.config/token-cache/state.json',
+      'hook server listening on 127.0.0.1:47811',
+      'walder 0.4.1 (electron 44.2.0, node 24.18.0)',
+      'usage: output_tokens: 4096',
+      'authorization header present, 3 tokens: input'
+    ]) {
+      expect(redact(line)).toBe(line);
+    }
+  });
+
   it('is idempotent', () => {
     const once = redact('Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9');
     expect(redact(once)).toBe(once);

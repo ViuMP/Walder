@@ -24,6 +24,8 @@ import {
   applyHooks,
   claudeSettingsPath,
   hookCommand,
+  hookInstallPort,
+  inAppHookPort,
   installedHookPort,
   installedHooksOutdated,
   mergeHooks,
@@ -146,6 +148,52 @@ describe('hookCommand', () => {
   it('carries the port it is given', () => {
     expect(hookCommand(47_813, 'darwin')).toContain('127.0.0.1:47813');
     expect(hookCommand(47_813, 'win32')).toContain('127.0.0.1:47813');
+  });
+});
+
+/**
+ * The same rule on values already read: what the app's own Install passes,
+ * from its store, and what `resolveHookPort` passes from the file. Split out
+ * of `index.ts` so the app's half has a test at all.
+ */
+describe('hookInstallPort', () => {
+  it('prefers the bound port, then the preferred one, then the default', () => {
+    expect(hookInstallPort(47_813, 47_811)).toBe(47_813);
+    expect(hookInstallPort(null, 47_900)).toBe(47_900);
+    expect(hookInstallPort(undefined, undefined)).toBe(DEFAULT_HOOK_PORT);
+  });
+
+  it('skips a value no server could have bound', () => {
+    expect(hookInstallPort(80, 47_900)).toBe(47_900);
+    expect(hookInstallPort(70_000, 1.5)).toBe(DEFAULT_HOOK_PORT);
+    expect(hookInstallPort('47813', null)).toBe(DEFAULT_HOOK_PORT);
+  });
+});
+
+/**
+ * A launch that bound no port. When the listener could bind none of its ports, it
+ * stores `hookPortActual: null` so an earlier run's port is not reused — and
+ * the rule above then fell through to the *preferred* port, which is exactly
+ * the one that was taken. An Install from the app wrote a hook aimed at a port
+ * Walder did not open, so every event (prompts included) went to whichever
+ * program held it. The app knows better than the store: its own listener says
+ * what this launch bound.
+ */
+describe('inAppHookPort', () => {
+  it('has no port to write when this launch bound nothing', () => {
+    expect(inAppHookPort({ port: null }, null, 47_811)).toBeNull();
+    // Even with an earlier run's port still stored.
+    expect(inAppHookPort({ port: null }, 47_812, 47_811)).toBeNull();
+  });
+
+  it('writes the port the listener bound', () => {
+    expect(inAppHookPort({ port: 47_813 }, 47_813, 47_811)).toBe(47_813);
+  });
+
+  it('falls back to the stored rule before the listener has started', () => {
+    expect(inAppHookPort(null, 47_812, 47_811)).toBe(47_812);
+    expect(inAppHookPort(null, null, 47_900)).toBe(47_900);
+    expect(inAppHookPort(null, undefined, undefined)).toBe(DEFAULT_HOOK_PORT);
   });
 });
 
