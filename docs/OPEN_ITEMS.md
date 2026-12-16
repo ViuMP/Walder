@@ -6,7 +6,7 @@ names where the evidence is. History lives elsewhere: the dated overview this li
 is [`handoffs/OVERVIEW_2026-11-18.md`](handoffs/OVERVIEW_2026-11-18.md), and the finished 0.2.6
 roadmap is [`CODENOTCH_GAP_ANALYSIS.md`](CODENOTCH_GAP_ANALYSIS.md).
 
-Last updated 2026-12-15. Latest release: Walder 0.4.1 (2026-11-29, the WindowServer port-leak fix and the removal of `get-windows`; 0.4.0 was 2026-11-21). On `main` since 0.4.1: the full-screen card fix (PR #50) and the 1.0-review fixes (PRs #51–#56, #59–#63). Evidence paths are from the repo root.
+Last updated 2026-12-16. Latest release: Walder 1.0.0 (2026-12-16, tagged on the commit that adds this line; the 1.0 review's fixes, PRs #50–#79). 0.4.1 was 2026-11-29. Evidence paths are from the repo root.
 
 ## Needs an on-screen check: Mac
 
@@ -63,7 +63,6 @@ Sent to the Windows session on 2026-11-20; it reports back here:
 Passed on the PC 2026-11-20 at 100 % (evidence `%USERPROFILE%\Walder-qa\2026-11-20-win\`): 3.5/3.6 (all six coats), 3.8 installed half (a real restart is Victor's), 7.15b, 12.4 Hindi at Small on one line. Audit §5 item 5 (a `done` loses its perk after a renderer reload) still reproduced: fixed on PR #40 (QA 7.15d), to be re-seen on screen. 3.16 needs Victor signed in to GitHub in Edge (the clipboard draft holds no login, token, usage number or user name).
 
 - 7.18 (two Codex sessions) and 7.18b (Codex's automatic approval review), if Codex's hooks are already trusted; trusting them after the new hook command is a `/hooks` step for Victor. `src/main/hook-server.ts`
-- 9.15c (six hours) and 9.19's six-hourly part: started 2026-11-20 and stopped (Victor: later); only the start-up check was seen, silent. `docs/QA-CHECKLIST.md`
 
 Not sent (needs Victor or a setting): ChatGPT login 4.2 (sign-in), 10.4 Automatic following an OS
 theme switch, Reduce Motion pickup (no row yet, `src/renderer/overlay.ts`), a renewal through
@@ -74,6 +73,14 @@ Found by the Windows session 2026-11-19, fixed and passed on the PC's re-check (
 Windows QA 2026-12-15 on the PC (a dev build of main 269bf2d): passed 2.1a, 2.8, 3.4l, 5.9b, 5.9c, 5.9d, 7.7, 9.13, 6.1–6.3, 6.5–6.7, 6.9–6.11, and 7.13c (b) and (c). Partial: 12.6a. Failed: 10.8 in German at 780 px (fixed in PR #72; not re-run on the PC). For QA with a seeded test profile on the PC, keep Copilot hidden: `GH_CONFIG_DIR` does not isolate the `gh` token Windows keeps in Credential Manager, so a shown Copilot polls with the real account (it happened twice on 2026-12-15, in the 10.8 run and at the first launch of the 7.9c run; only the status line was logged). `docs/QA-CHECKLIST.md`
 
 Windows QA 2026-12-15, afternoon (Windows 11 laptop, 1920 × 1200 primary, 1920 × 1080 second monitor; dev builds of main 6972037 and ebd5899, the PR #73 fix build, and installers): passed 6.4 at four scale layouts, the second-display part of 5.9i, presses on a mixed-scale second display after PR #73 (they failed on 0.4.1 and on `main` before it), 8.3, 8.7 (a same-version reinstall), 8.8, and 7.9c (a) and (b). `docs/QA-CHECKLIST.md`
+
+1.0.0 release candidate, 2026-12-15/16 (Windows 11 PC and the Mac mini; installers of main 1416817 and, with the uninstall and restart fixes, 9de12d7): passed 8.2 (Mac), 8.4, 8.5 (Windows), 8.7 (a real 0.4.1 → 1.0.0 upgrade on both), 8.8 on the fixed candidate (the first left the Launch at login Run value behind: PR #77), 2.3 after Windows restarts that changed the display id (PR #78), and 9.15c and 9.19 overnight on both machines. Not run on 1.0.0:
+
+- **Mac Launch at login through a real log-in** (8.5): the login item is registered, but the headless Mac mini cannot log out and back in. Also unchecked there: that uninstalling removes the login item (8.8). `docs/QA-CHECKLIST.md` 8.5, 8.8
+- **8.6 on 1.0.0** (untick, restart, he stays away): passed on 0.2.x on both platforms, not re-run.
+- **Hook rows on an installed 1.0.0 build** (7.1, 7.2, 7.9; last passed on installed builds in October and November): to be run on the Mac mini on 2026-12-16. `docs/QA-CHECKLIST.md` §7
+- **The update notice from 0.4.1** (9.15): only possible once 1.0.0 is published; a 0.4.1 install on the PC waits for it. `docs/QA-CHECKLIST.md` 9.15
+- **A drag after #79**: the same-size fallback now takes the spot saved last; unit-tested, not yet seen on screen. `src/main/store.ts`
 
 Needs Victor at the PC (the session may not change Windows settings or sign in):
 
@@ -139,9 +146,8 @@ Electron 45.3.4 (checked on the Mac 2026-11-19: `["en-US","da-DK"]`).
 
 ## Docs
 
-- Handbook 0.4.0 pass done (2026-11-20). It states two things: a wobbling pet does not move him (QA 2.1a: passed on the PC 2026-11-20 and on the Mac 2026-12-15, so the Click row stands) and the Intel build (untested, said so). `docs/handbook/build_walder.py`
+- Handbook 1.0.0 pass done (2026-12-16: version, the Windows test claim, refused shortcuts, the log on Windows). Handbook 0.4.0 pass done (2026-11-20). It states two things: a wobbling pet does not move him (QA 2.1a: passed on the PC 2026-11-20 and on the Mac 2026-12-15, so the Click row stands) and the Intel build (untested, said so). `docs/handbook/build_walder.py`
 - QA-CHECKLIST and this file still disagree or lack a record on: 2.2 and 3.3a at Windows 125 % (recorded as fails; the drag fix is in, no re-run written down); the 12.4 row text (still says the Windows Hindi width was not measured, its Windows cell records a 2026-11-20 pass); the 3.8 installed half (a real restart is Victor's); and the Windows "never seen" list above against `docs/handoffs/WINDOWS_AUDIT_2026-11_REPORT.md`.
-- The handbook still says the log "cannot fill a disk" (`docs/HANDBOOK.html`, `docs/handbook/build_walder.py`). A blocked rotation now lets the live file pass 1 MB until a retry succeeds: reword it in the handbook pass.
 
 ## Art
 

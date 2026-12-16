@@ -17,7 +17,7 @@ hb = Handbook(
     title="Walder, and what he is telling you",
     subtitle="Every face, wiggle and speech bubble the desk dog has — what each one means, "
              "and the five minutes of setup that has to happen first.",
-    eyebrow="Walder 0.4.1 · new-user handbook",
+    eyebrow="Walder 1.0.0 · new-user handbook",
     thesis="Walder has exactly one job: tell you how much of your Claude 5-hour window is gone "
            "without you having to ask. His face follows that single number. His bark names any "
            "window that has just crossed a threshold. Everything else he does is either a "
@@ -27,7 +27,7 @@ hb = Handbook(
           ("Lives in", "the menu bar, and one corner of your screen"),
           ("Setup", "about five minutes, once"),
           ("His face follows", "the Claude 5-hour window only")],
-    footer="Walder handbook · built from the shipped sprite sheet and behaviour code, v0.4.1 · "
+    footer="Walder handbook · built from the shipped sprite sheet and behaviour code, v1.0.0 · "
            "sprites made by the author with AI image tools and tweaks, used 1:1",
 )
 
@@ -68,7 +68,7 @@ hb.step("If you are on Windows", [
     "Run the `.exe`, click **More info** on the SmartScreen warning, then **Run anyway**. The "
     "installer asks where to put it and offers a desktop shortcut.",
     check("**The Windows build has been tested on one Windows 11 PC**, at 100 % and 125 % "
-          "scaling, and not yet with a second monitor. Gemini through Antigravity is not yet "
+          "scaling, and with a second monitor at another scale. Gemini through Antigravity is not yet "
           "verified there with a signed-in account. If something looks different from this "
           "handbook, please report what you actually see."),
 ])
@@ -347,7 +347,7 @@ hb.step("The five things a bubble can be", [
                  "It is an acknowledgement, not a message."),
     ]),
     W.bubbles([
-        ("Walder 0.4.2 is out", "<b>An update notice.</b> A newer Walder exists. Once per version, and "
+        ("Walder 1.0.1 is out", "<b>An update notice.</b> A newer Walder exists. Once per version, and "
                          "it waits for a click like the rest — the line is the whole "
                          "message; the actual <span class='chip'>Download…</span> link lives in "
                          "the menu, where you can read it at leisure."),
@@ -412,7 +412,9 @@ hb.step("Hiding him until he has something to say", [
           "**Control+Command+W** on macOS, **Alt+Shift+W** on Windows and Linux by default. "
           "If the default is already taken by something else on your machine, type other keys "
           "into **Shortcut** on the **Visibility** page — modifiers and one key, for example "
-          "Alt+Shift+W. The keys you chose are shown next to **Hide when idle** in the menu. If "
+          "Alt+Shift+W. A combination that would break typing or a system shortcut, such as "
+          "Ctrl+C, Cmd+Q or Shift plus a letter, is refused with the reason, and the previous "
+          "keys stay. The keys you chose are shown next to **Hide when idle** in the menu. If "
           "they fail to register (another app already owns them), the setting is kept and the "
           "line under it says so — nothing is silently reassigned to a combination you did not "
           "choose."),
@@ -481,7 +483,7 @@ hb.step("Everything he can do, and who starts it", [
                     "Yawn, stretch, shake, back to standing."),
     ]),
     W.group("Drawn, validated, and never played",
-            "These are in the sheet and pass every check, but <b>nothing in 0.4.1 triggers "
+            "These are in the sheet and pass every check, but <b>nothing in 1.0.0 triggers "
             "them</b>. You will only ever see them in the developer gallery. Not bugs — spare "
             "vocabulary, waiting for a reason to exist.", [
         W.anim_card("walk", "nothing", "A trot. He has no reason to walk anywhere yet.", True),
@@ -656,7 +658,7 @@ hb.step("The menu, item by item", [
                              "started with <span class='chip'>WALDER_DEV=1</span>): "
                              "<b>Inject usage</b>, <b>Simulate hook</b> and the other fake-data "
                              "items. A normal install does not show it."],
-        ["<b>Check for updates now</b>", "Reads <b>Update available: 0.4.2 — Download…</b> once a "
+        ["<b>Check for updates now</b>", "Reads <b>Update available: 1.0.1 — Download…</b> once a "
                                          "newer Walder actually exists. Clicking "
                                          "<b>Download…</b> opens the release page in your "
                                          "browser — Walder never installs anything by itself. "
@@ -785,7 +787,8 @@ hb.step("The four everyday complaints", [
 hb.step("If it is something else, send the log", [
     "Turn on **Verbose log** on the **Advanced** page of the Walder window, reproduce the "
     "problem, then send the file. Warnings are always written; the switch adds the detail. It "
-    "rotates at 1 MB and keeps three files, so it cannot fill a disk. **Reveal log file** in the "
+    "rotates at 1 MB and keeps three files; on Windows, while another program holds it open, it "
+    "grows past 1 MB until a retry, once a minute, can rotate it. **Reveal log file** in the "
     "menu shows it, and **Report a bug…** opens a GitHub issue with the diagnostics copied to "
     "your clipboard.",
     W.table(["Platform", "Log file"], [

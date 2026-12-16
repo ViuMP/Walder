@@ -6,8 +6,8 @@
 Macs should work (macOS 13 is the lowest version Electron 45 runs on) but have not been tested.
 If something does not work, please [open an issue](https://github.com/ViuMP/Walder/issues/new).
 
-**Windows:** tested on Windows 11, 64-bit, on one PC at 100 % display scaling, and partly at
-125 % (a few position checks are still open). Not yet tested on a second monitor. Windows 10 has
+**Windows:** tested on Windows 11, 64-bit, on one PC at 100 % and 125 % display scaling, and with
+a second monitor at another scale. Windows 10 has
 not been tested and is out of Microsoft support since October 2025.
 
 Neither installer is signed with a paid certificate, so the first launch shows a warning: the

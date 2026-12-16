@@ -151,7 +151,7 @@ Invoke-WebRequest https://github.com/ViuMP/Walder/releases/latest/download/Walde
 ```
 
 When SmartScreen warns you, click **More info**, then **Run anyway**. Tested on one Windows 11 PC
-at 100 % scaling and partly at 125 %, not yet on a second monitor.
+at 100 % and 125 % scaling, and with a second monitor at another scale.
 
 [INSTALL.md](INSTALL.md) has every step, the first run, updating, uninstalling and building from
 source. If something goes wrong (no dog, no card, a login that will not stick),
