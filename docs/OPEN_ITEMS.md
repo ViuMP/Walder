@@ -74,11 +74,10 @@ Windows QA 2026-12-15 on the PC (a dev build of main 269bf2d): passed 2.1a, 2.8,
 
 Windows QA 2026-12-15, afternoon (Windows 11 laptop, 1920 × 1200 primary, 1920 × 1080 second monitor; dev builds of main 6972037 and ebd5899, the PR #73 fix build, and installers): passed 6.4 at four scale layouts, the second-display part of 5.9i, presses on a mixed-scale second display after PR #73 (they failed on 0.4.1 and on `main` before it), 8.3, 8.7 (a same-version reinstall), 8.8, and 7.9c (a) and (b). `docs/QA-CHECKLIST.md`
 
-1.0.0 release candidate, 2026-12-15/16 (Windows 11 PC and the Mac mini; installers of main 1416817 and, with the uninstall and restart fixes, 9de12d7): passed 8.2 (Mac), 8.4, 8.5 (Windows), 8.7 (a real 0.4.1 → 1.0.0 upgrade on both), 8.8 on the fixed candidate (the first left the Launch at login Run value behind: PR #77), 2.3 after Windows restarts that changed the display id (PR #78), and 9.15c and 9.19 overnight on both machines. Not run on 1.0.0:
+1.0.0 release candidate, 2026-12-15/16 (Windows 11 PC and the Mac mini; installers of main 1416817 and, with the uninstall and restart fixes, 9de12d7): passed 7.1, 7.2 and 7.9 (Mac), 8.2 (Mac), 8.4, 8.5 (Windows), 8.7 (a real 0.4.1 → 1.0.0 upgrade on both), 8.8 on the fixed candidate (the first left the Launch at login Run value behind: PR #77), 2.3 after Windows restarts that changed the display id (PR #78), and 9.15c and 9.19 overnight on both machines. Not run on 1.0.0:
 
 - **Mac Launch at login through a real log-in** (8.5): the login item is registered, but the headless Mac mini cannot log out and back in. Also unchecked there: that uninstalling removes the login item (8.8). `docs/QA-CHECKLIST.md` 8.5, 8.8
 - **8.6 on 1.0.0** (untick, restart, he stays away): passed on 0.2.x on both platforms, not re-run.
-- **Hook rows on an installed 1.0.0 build** (7.1, 7.2, 7.9; last passed on installed builds in October and November): to be run on the Mac mini on 2026-12-16. `docs/QA-CHECKLIST.md` §7
 - **The update notice from 0.4.1** (9.15): only possible once 1.0.0 is published; a 0.4.1 install on the PC waits for it. `docs/QA-CHECKLIST.md` 9.15
 - **A drag after #79**: the same-size fallback now takes the spot saved last; unit-tested, not yet seen on screen. `src/main/store.ts`
 
