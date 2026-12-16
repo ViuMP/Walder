@@ -209,6 +209,18 @@ describe('resolveStartPosition', () => {
     expect(resolveStartPosition(store, WIN.width, WIN.height)).toEqual({ x: 100, y: 200 });
   });
 
+  it('takes the spot saved last, even under a key that was already in the file', () => {
+    // A save under an old id must count as the newest, or the fallback after
+    // the next id change would pick a stale spot saved under a later key.
+    os.displays = [LAPTOP];
+    const store = fakeStore({
+      positions: { '1:1440x900': { x: 300, y: 400 }, '7:1440x900': { x: 100, y: 200 } }
+    });
+    savePosition(store, { x: 500, y: 300, width: WIN.width, height: WIN.height });
+    os.displays = [display(9, 0, 0, 1440, 900)];
+    expect(resolveStartPosition(store, WIN.width, WIN.height)).toEqual({ x: 500, y: 300 });
+  });
+
   it('does not take a same-size spot that lies on another display', () => {
     // Two monitors of one size side by side: a stale key from the right one
     // must not move him onto the left one.
