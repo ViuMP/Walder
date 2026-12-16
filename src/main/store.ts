@@ -950,6 +950,9 @@ export function savePosition(store: WalderStore, bounds: Rect): void {
   };
   const display = screen.getDisplayNearestPoint(centre);
   const positions = { ...store.get('positions') };
+  // Re-append the key, so the newest save is last: resolveStartPosition's
+  // same-size fallback takes the last matching key.
+  delete positions[displayKey(display)];
   positions[displayKey(display)] = { x: Math.round(bounds.x), y: Math.round(bounds.y) };
   store.set('positions', positions);
   vlog('saved position', displayKey(display), positions[displayKey(display)]);
